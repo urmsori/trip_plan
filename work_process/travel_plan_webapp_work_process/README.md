@@ -16,4 +16,7 @@
 5. Day
 6. Review
 7. Comparison
-8. Trip
+8. Sharing
+9. Preparation
+10. Trip
+11. Reflection
