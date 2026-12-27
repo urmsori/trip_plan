@@ -120,7 +120,16 @@ ol.stops{list-style:none;margin:0;padding:0}
 ul.opts{list-style:none;margin:6px 0 0;padding:0}
 .grp{margin-top:6px;border-left:3px solid color-mix(in srgb,var(--c) 30%,transparent);padding-left:12px}
 .grp .cap{font-size:12.5px;color:var(--muted)}
-.mapall{position:absolute;right:12px;top:74px;z-index:5;box-shadow:0 1px 5px rgba(20,30,50,.16)}
+.mapbtns{position:absolute;right:12px;top:74px;z-index:5;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.mapbtns .btn{box-shadow:0 1px 5px rgba(20,30,50,.16)}
+.addbar{position:absolute;left:12px;right:12px;top:74px;z-index:7;background:var(--bg);border-radius:16px;padding:10px 12px;box-shadow:0 4px 16px rgba(20,30,50,.2);font-size:14px}
+.addbar .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.cross{position:absolute;z-index:4;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;border-radius:50%;border:2.5px solid var(--ink);background:radial-gradient(var(--ink) 3px,transparent 3.5px)}
+.cross::before,.cross::after{content:"";position:absolute;background:var(--ink)}
+.cross::before{left:50%;top:-9px;bottom:-9px;width:2px;margin-left:-1px;-webkit-mask:linear-gradient(#000 7px,transparent 7px calc(100% - 7px),#000 calc(100% - 7px));mask:linear-gradient(#000 7px,transparent 7px calc(100% - 7px),#000 calc(100% - 7px))}
+.cross::after{top:50%;left:-9px;right:-9px;height:2px;margin-top:-1px;-webkit-mask:linear-gradient(90deg,#000 7px,transparent 7px calc(100% - 7px),#000 calc(100% - 7px));mask:linear-gradient(90deg,#000 7px,transparent 7px calc(100% - 7px),#000 calc(100% - 7px))}
+@media (min-width:900px){.addbar{left:452px;max-width:420px}}
+.leaflet-container a.leaflet-popup-close-button{color:var(--muted);font-size:22px;width:32px;height:32px;top:2px;right:2px}
 .leaflet-popup-content-wrapper{background:var(--bg);color:var(--ink);border-radius:16px;box-shadow:0 6px 24px rgba(20,30,50,.22)}
 .leaflet-popup-tip{background:var(--bg)}
 .leaflet-popup-content{margin:12px 14px;font:400 14px/1.5 var(--body);min-width:190px}
@@ -415,7 +424,7 @@ function walkMin(a, b) { // 직선거리에 1.3을 곱하고 분당 75m로 어�
 function toast(t) { const el = $("#toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = "none", 2600); }
 
 // ───────── 상태
-const S = { plans: [], cur: null, day: 0, tab: "schedule", chat: [], undo: null, busy: false, sheet: "mid", openOpt: null, focus: null };
+const S = { plans: [], cur: null, day: 0, tab: "schedule", chat: [], undo: null, busy: false, sheet: "mid", openOpt: null, focus: null, addMode: false };
 const LS = "tripplan.v1";
 const plan = () => S.plans.find(p => p.id === S.cur) || S.plans[0];
 const nid = (p, k) => k + (p.seq = (p.seq || 0) + 1);
@@ -594,7 +603,7 @@ function vSchedule(p, iss) {
           <div class="row">${!on || (os.length > 1 && s.pick !== o.id) ? `<button class="btn sm pri" data-act="pick" data-slot="${esc(s.id)}" data-opt="${esc(o.id)}">이걸로 고르기</button>` : ""}
             <a class="small" href="${esc(g)}" target="_blank" rel="noopener">구글 지도</a>
             ${o.unv ? `<button class="linkbtn" data-act="verify" data-opt="${esc(o.id)}">확인함</button>` : ""}
-            <button class="linkbtn" data-act="opt-edit" data-opt="${esc(o.id)}">고치기</button></div>` : ""}</div></li>`; }).join("");
+            <button class="linkbtn" data-act="opt-edit" data-opt="${esc(o.id)}">고치기</button>${hasPos(o) ? `<button class="linkbtn" data-act="pin-move" data-opt="${esc(o.id)}">핀 옮기기</button>` : ""}</div>` : ""}</div></li>`; }).join("");
       return `<li class="stop" id="slot-${esc(s.id)}"><div class="mk${placed ? "" : " dot"}">${placed ? si + 1 : ""}</div><div>
         <div class="hd"><span class="tm">${esc(s.time || "")}</span><h3><button class="head" style="border:0;background:none;padding:0;font:inherit;text-align:left" data-act="slot-focus" data-slot="${esc(s.id)}">${esc(s.title)}</button></h3><button class="linkbtn" data-act="slot-edit" data-slot="${esc(s.id)}">고치기</button></div>
         ${sm ? `<div class="same">${esc(dayLabel(sm.d.date))} ${esc(sm.s.title)}과 동일</div>` : ""}${issHtml(sIss)}
@@ -610,7 +619,8 @@ function vSchedule(p, iss) {
       <p class="foot">${exFoot}<span id="mapNote"></span></p>`;
   }
   el.style.setProperty("--c", S.day < 0 ? "#1F2430" : dayColor(S.day));
-  el.innerHTML = `<div id="mapSlot"></div><div class="daybar">${chips}</div>${S.focus && S.day >= 0 ? `<button class="btn sm mapall" data-act="map-all">하루 전체 보기</button>` : ""}
+  el.innerHTML = `<div id="mapSlot"></div><div class="daybar">${chips}</div>${S.day < 0 ? "" : S.addMode ? `<div class="addbar">지도를 움직여 넣을 자리를 가운데 표시에 맞추세요.<div class="btns"><button class="btn sm pri" data-act="add-here-opt">여기에 옵션 넣기</button><button class="btn sm" data-act="add-here-stay">여기를 숙소로</button><button class="btn sm" data-act="add-cancel">그만두기</button></div></div><div class="cross" id="cross"></div>`
+      : `<div class="mapbtns">${S.focus ? `<button class="btn sm" data-act="map-all">하루 전체 보기</button>` : ""}<button class="btn sm" data-act="add-mode">위치 넣기</button></div>`}
     <div class="sheet s-${S.sheet}" id="daySheet"><button class="grab" id="grab" aria-label="일정 목록 높이 바꾸기"><i></i></button><div class="sheetbody" id="sheetBody">${body}</div></div>`;
   $("#sheetBody").scrollTop = keep;
   const on = el.querySelector(".dc.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" });
@@ -709,8 +719,9 @@ function mapAttach(p) {
     tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" });
     tiles.on("tileload", () => { tileOk = true; mapNote(); }); tiles.on("tileerror", () => { tileBad++; mapNote(); }); tiles.addTo(MAP);
     layer = L.layerGroup().addTo(MAP);
-    MAP.on("click", e => { const q = plan(); if (S.day < 0 || !q.days[S.day]) return; const ll = e.latlng.lat.toFixed(5) + ", " + e.latlng.lng.toFixed(5);
-      L.popup({ closeButton: false, autoPanPaddingTopLeft: [16, 84], autoPanPaddingBottomRight: [16, popPad()] }).setLatLng(e.latlng).setContent(`<div class="pop"><b>이 위치에</b><div class="btns"><button class="btn sm pri" data-act="map-add-opt" data-pos="${ll}">옵션 넣기</button><button class="btn sm" data-act="map-set-stay" data-pos="${ll}">숙소로 정하기</button></div></div>`).openOn(MAP); });
+    MAP.on("contextmenu", e => { const q = plan(); if (S.day < 0 || !q.days[S.day]) return; const ll = e.latlng.lat.toFixed(5) + ", " + e.latlng.lng.toFixed(5);
+      L.popup({ autoPanPaddingTopLeft: [16, 84], autoPanPaddingBottomRight: [16, popPad()] }).setLatLng(e.latlng).setContent(`<div class="pop"><b>이 위치에</b><div class="btns"><button class="btn sm pri" data-act="map-add-opt" data-pos="${ll}">옵션 넣기</button><button class="btn sm" data-act="map-set-stay" data-pos="${ll}">숙소로 정하기</button></div></div>`).openOn(MAP); });
+    MAP.on("move", placeCross);
   }
   MAP.closePopup(); layer.clearLayers(); for (const k in marks) delete marks[k]; bounds = []; fbounds = [];
   const icon = (cls, txt, c) => L.divIcon({ className: "", html: `<div class="pin ${cls}" style="--c:${c}">${esc(txt)}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
@@ -722,10 +733,11 @@ function mapAttach(p) {
       const m = L.marker([o.lat, o.lng], { icon: icon((eff === o ? "" : "opt") + (full && S.focus && !inF ? " dim" : "") + (isF ? " focus" : ""), txt, c), zIndexOffset: (eff === o ? 500 : 0) + (inF ? 1000 : 0), title: o.name }).addTo(layer);
       if (!full) { m.on("click", () => { S.day = di; S.focus = null; render(); }); m.bindTooltip(dayLabel(d.date) + " " + o.name, { direction: "top", offset: [0, -14] }); return; }
       const g = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((o.local || o.name) + " " + (p.dest || ""));
-      m.bindPopup(`<div class="pop"><div class="sub">${esc(s.time || "")} ${esc(s.title)}${os.length > 1 ? " 옵션 " + (oi + 1) : ""}</div><b>${esc(o.name)}</b>${o.local ? `<div class="sub">${esc(o.local)}</div>` : ""}${o.menu ? `<div style="white-space:pre-line">${esc(o.menu)}</div>` : ""}
+      const pop = () => `<div class="pop"><div class="sub">${esc(s.time || "")} ${esc(s.title)}${os.length > 1 ? " 옵션 " + (oi + 1) : ""}</div><b>${esc(o.name)}</b>${o.local ? `<div class="sub">${esc(o.local)}</div>` : ""}
         <div class="btns">${eff !== o || (os.length > 1 && s.pick !== o.id) ? `<button class="btn sm pri" data-act="pick" data-slot="${esc(s.id)}" data-opt="${esc(o.id)}">이걸로 고르기</button>` : ""}<a class="btn sm" href="${esc(g)}" target="_blank" rel="noopener">구글 지도</a>
-        <button class="btn sm" data-act="opt-edit" data-opt="${esc(o.id)}">고치기</button><button class="btn sm" data-act="pin-move" data-opt="${esc(o.id)}">핀 옮기기</button></div></div>`, { closeButton: false, offset: [0, -8], autoPanPaddingTopLeft: [16, 84], autoPanPaddingBottomRight: [16, popPad()] });
-      m.on("click", () => { if (S.sheet === "high") setSheet("mid"); const el = document.getElementById("slot-" + s.id); if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); flash(el); } });
+        <button class="btn sm" data-act="opt-edit" data-opt="${esc(o.id)}">고치기</button><button class="btn sm" data-act="pin-move" data-opt="${esc(o.id)}">핀 옮기기</button></div></div>`;
+      m.on("contextmenu", () => L.popup({ offset: [0, -10], autoPanPaddingTopLeft: [16, 84], autoPanPaddingBottomRight: [16, popPad()] }).setLatLng([o.lat, o.lng]).setContent(pop()).openOn(MAP));
+      m.on("click", () => { if (S.addMode) return; S.openOpt = s.id + "/" + o.id; focusOn(s.id, o.id); const el = document.querySelector('#slot-' + s.id + ' [data-opt="' + o.id + '"]') || document.getElementById("slot-" + s.id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); });
       m.on("dragend", () => { const ll = m.getLatLng(); o.lat = Number(ll.lat.toFixed(5)); o.lng = Number(ll.lng.toFixed(5)); toast(o.name + " 위치를 옮겼어요"); changed(p); });
       if (isF && inF) m.bindTooltip(o.name, { permanent: true, direction: "right", offset: [18, 0] });
       marks[o.id] = m; }); });
@@ -734,16 +746,25 @@ function mapAttach(p) {
   setTimeout(mapFit, 0);
 }
 function mapFit() { // 일정 목록이 가린 만큼 비우고 핀이 보이게 한다. 고른 자리가 있으면 그 자리로 간다
-  if (!MAP || !mapEl || !mapEl.isConnected) return; MAP.invalidateSize(); mapNote();
+  if (!MAP || !mapEl || !mapEl.isConnected) return; MAP.invalidateSize(); mapNote(); placeCross();
   const sh = $("#daySheet"), wide = matchMedia("(min-width:900px)").matches, h = mapEl.clientHeight;
   const pb = wide || !sh ? 30 : Math.min(sh.offsetHeight, h * .62) + 16, b = fbounds.length ? fbounds : bounds;
+  if (S.addMode) return;
   if (b.length) MAP.fitBounds(b, { paddingTopLeft: [wide ? 480 : 40, 84], paddingBottomRight: [wide ? 60 : 90, pb], maxZoom: fbounds.length ? 17 : 16, animate: true }); else MAP.setView([20, 0], 2);
 }
 function focusOn(slot, opt) { // 목록에서 누른 자리로 지도가 간다
   S.focus = { slot, opt: opt || null }; if (S.sheet === "high" && !matchMedia("(min-width:900px)").matches) S.sheet = "mid"; render();
 }
+function placeCross() { // 넣을 자리 표시를 보이는 지도 가운데에 둔다
+  const c = $("#cross"); if (!c || !mapEl) return; const sh = $("#daySheet"), wide = matchMedia("(min-width:900px)").matches, w = mapEl.clientWidth, h = mapEl.clientHeight;
+  const top = 150, bot = wide || !sh ? h - 20 : h - Math.min(sh.offsetHeight, h * .62); c.style.left = (wide ? 440 + (w - 440) / 2 : w / 2) + "px"; c.style.top = (top + (bot - top) / 2) + "px";
+}
+function crossPos() { const c = $("#cross"); const ll = MAP.containerPointToLatLng([parseFloat(c.style.left), parseFloat(c.style.top)]); return ll.lat.toFixed(5) + ", " + ll.lng.toFixed(5); }
+function addOptAt(p, pos) { const dd = p.days[S.day], own = dd.slots.filter(x => !x.same);
+  openSheet("이 위치를 어느 일정 칸에 넣을까요", [{ k: "slot", label: "일정 칸", type: "select", v: S.focus ? S.focus.slot : (own[0] ? own[0].id : "new"), opts: [...own.map(x => [x.id, (x.time || "") + " " + x.title]), ["new", "새 일정 칸 만들기"]] }],
+    o => { if (o.slot === "new") { setTimeout(() => editSlot(p, dd, null)); toast("일정 칸을 만든 뒤 다시 위치를 넣으세요"); return; } const f = findSlot(p, o.slot); setTimeout(() => editOpt(p, f.s, null, pos)); }); }
 function popPad() { const sh = $("#daySheet"); return matchMedia("(min-width:900px)").matches || !sh ? 20 : Math.min(sh.offsetHeight, (mapEl ? mapEl.clientHeight : 600) * .62) + 12; }
-function mapNote() { const n = $("#mapNote"); if (!n) return; n.textContent = (!tileOk && tileBad ? "이 화면에서는 거리 지도를 불러올 수 없어 핀과 동선만 보여요. " : "") + (S.day < 0 ? "색은 날짜, 숫자는 날짜예요." : "핀 번호는 목록 번호와 같아요. 2-1과 2-2는 2번 일정 칸의 옵션이고, 점선은 가지 않는 옵션이에요. 지도를 누르면 그 위치에 옵션이나 숙소를 넣을 수 있어요."); }
+function mapNote() { const n = $("#mapNote"); if (!n) return; n.textContent = (!tileOk && tileBad ? "이 화면에서는 거리 지도를 불러올 수 없어 핀과 동선만 보여요. " : "") + (S.day < 0 ? "색은 날짜, 숫자는 날짜예요." : "핀 번호는 목록 번호와 같아요. 2-1과 2-2는 2번 일정 칸의 옵션이고, 점선은 가지 않는 옵션이에요. 핀을 길게 누르면 고르기와 옮기기가 나오고, 위치 넣기를 누르거나 빈 곳을 길게 누르면 그 자리에 옵션이나 숙소를 넣어요."); }
 function flash(el) { el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 900); }
 
 // ───────── 입력 시트
@@ -950,14 +971,16 @@ async function llmCheck(p) {
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b) return; const p = plan(), a = b.dataset.act, d = p.days[Math.max(0, S.day)];
   if (a === "menu") menu();
-  else if (a === "day") { S.day = Number(b.dataset.i); S.focus = null; render(); $("#main").scrollTop = 0; }
+  else if (a === "day") { S.day = Number(b.dataset.i); S.focus = null; S.addMode = false; render(); $("#main").scrollTop = 0; }
   else if (a === "opt-open") { const key = b.dataset.slot + "/" + b.dataset.opt, f = findOpt(p, b.dataset.opt); S.openOpt = key; if (f && hasPos(f.o)) focusOn(b.dataset.slot, b.dataset.opt); else { S.focus = null; render(); } }
   else if (a === "slot-focus") { const f = findSlot(p, b.dataset.slot); if (f && optsOf(p, f.s).some(hasPos)) focusOn(f.s.id, null); else toast("이 일정 칸에는 위치가 없어요"); }
   else if (a === "map-all") { S.focus = null; render(); }
-  else if (a === "pin-move") { const m = marks[b.dataset.opt]; if (m) { MAP.closePopup(); m.dragging.enable(); toast("핀을 끌어서 옮기고 손을 떼세요"); } }
-  else if (a === "map-add-opt") { MAP.closePopup(); const pos = b.dataset.pos, dd = p.days[S.day]; const own = dd.slots.filter(x => !x.same);
-    openSheet("이 위치를 어느 일정 칸에 넣을까요", [{ k: "slot", label: "일정 칸", type: "select", v: S.focus ? S.focus.slot : (own[0] ? own[0].id : "new"), opts: [...own.map(x => [x.id, (x.time || "") + " " + x.title]), ["new", "새 일정 칸 만들기"]] }],
-      o => { if (o.slot === "new") { setTimeout(() => editSlot(p, dd, null)); toast("일정 칸을 만든 뒤 지도를 다시 눌러 옵션을 넣으세요"); return; } const f = findSlot(p, o.slot); setTimeout(() => editOpt(p, f.s, null, pos)); }); }
+  else if (a === "pin-move") { const f = findOpt(p, b.dataset.opt); if (!marks[b.dataset.opt] && f) { S.focus = { slot: f.s.id, opt: f.o.id }; render(); } const m = marks[b.dataset.opt]; if (m) { MAP.closePopup(); if (S.sheet === "high") setSheet("mid"); m.dragging.enable(); toast("핀을 끌어서 옮기고 손을 떼세요"); } }
+  else if (a === "map-add-opt") { MAP.closePopup(); addOptAt(p, b.dataset.pos); }
+  else if (a === "add-mode") { S.addMode = true; if (S.sheet === "high") S.sheet = "mid"; MAP && MAP.closePopup(); render(); }
+  else if (a === "add-cancel") { S.addMode = false; render(); }
+  else if (a === "add-here-opt") { const pos = crossPos(); S.addMode = false; render(); addOptAt(p, pos); }
+  else if (a === "add-here-stay") { const pos = crossPos(); S.addMode = false; render(); editStay(p, p.days[S.day], pos); }
   else if (a === "map-set-stay") { MAP.closePopup(); editStay(p, p.days[S.day], b.dataset.pos); }
   else if (a === "slot-add") editSlot(p, d, null);
   else if (a === "slot-edit") { const f = findSlot(p, b.dataset.slot); editSlot(p, f.d, f.s); }
