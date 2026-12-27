@@ -32,6 +32,7 @@ a{color:var(--link);text-underline-offset:2px}
 .top{display:flex;align-items:center;gap:10px;padding:10px 16px 8px}
 .top select{flex:1;min-width:0;border:0;background:transparent;padding:2px 0;font-weight:700;font-size:20px;letter-spacing:-.03em;text-overflow:ellipsis}
 #save{font-size:12px;color:var(--muted);white-space:nowrap}
+@media (max-width:600px){#save.fine{display:none}}
 .btn{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:7px 14px;white-space:nowrap;font-weight:500}
 .btn.pri{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
 .btn.sm{padding:4px 12px;font-size:13px}
@@ -41,6 +42,7 @@ a{color:var(--link);text-underline-offset:2px}
 main{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
 .view{display:none;padding:8px 16px 32px;max-width:760px;margin:0 auto}
 .view.on{display:block}
+[hidden]{display:none!important}
 nav.tabs{display:flex;gap:2px;padding:6px 8px 8px;border-top:1px solid var(--line);background:var(--bg)}
 nav.tabs a{flex:1;text-align:center;padding:7px 2px;text-decoration:none;color:var(--muted);font-size:14px;font-weight:500;border-radius:999px}
 nav.tabs a.on{background:var(--ink);color:var(--bg);font-weight:600}
@@ -65,6 +67,7 @@ th{font-weight:500;font-size:13px;color:var(--muted)}
   <header class="top">
     <select id="planSel" aria-label="여행 계획 고르기"></select>
     <span id="save"></span>
+    <button class="btn sm" id="undoBtn" data-act="undo-all" title="되돌리기 Ctrl+Z" hidden>되돌리기</button>
     <button class="btn sm" id="menuBtn" data-act="menu">메뉴</button>
   </header>
   <main id="main">
@@ -88,6 +91,7 @@ th{font-weight:500;font-size:13px;color:var(--muted)}
 .dc.on{background:var(--c);color:#fff}
 .dc.on span{color:#fff;opacity:.9}
 .dc.on::after{background:#fff}
+.dc.plus b{font-size:20px;line-height:1.05}.dc.plus::after{visibility:hidden}
 .dc.all b{font:700 14px var(--body);padding:2px 0 1px}
 .dc i{position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:50%;background:var(--bad);border:2px solid var(--bg)}
 .dc i.c{background:var(--warn)}
@@ -185,6 +189,7 @@ ul.opts{list-style:none;margin:6px 0 0;padding:0}
 .quick button{flex:0 0 auto}
 .send{display:flex;gap:8px;align-items:flex-end}
 .send textarea{flex:1;min-width:0;border:1px solid var(--line);border-radius:18px;padding:9px 14px;background:var(--bg);resize:none;max-height:120px;font-size:16px}
+.sendopt .linkbtn{margin-left:10px}
 .sendopt{display:flex;gap:12px;align-items:center;font-size:13px;color:var(--muted);margin-top:6px;flex-wrap:wrap}
 </style>
     <section class="view" id="v-chat">
@@ -240,6 +245,19 @@ ul.plain input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink);fle
 .acts .sp{flex:1}
 .acts.menulist{display:grid}
 .acts.menulist button{text-align:left;padding:12px 16px;border-radius:14px}
+.way{border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+.way h3{margin:0 0 2px;font-size:16px;letter-spacing:-.03em}
+.way p{margin:0 0 10px;font-size:14px;color:var(--muted)}
+.way ol{margin:0 0 10px;padding-left:20px;font-size:14px}
+.way input,.way select{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);width:100%;font-size:16px;margin-bottom:8px}
+.way label{font-size:13px;color:var(--muted)}
+.way summary{cursor:pointer;font-weight:600}
+.way .err{color:var(--bad);font-size:14px;margin:8px 0 0}
+.way .err:empty{display:none}
+.okline{font-weight:600;margin:0 0 10px}
+.start{padding:40px 0;text-align:left}
+.start .addrow{margin-top:16px}
+#toast button{border:0;background:none;color:inherit;font-weight:700;text-decoration:underline;padding:0 0 0 12px}
 #toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:13px;display:none;z-index:1100;max-width:90%}
 </style>
 <div id="sheet" role="dialog" aria-modal="true"><form id="sheetForm" novalidate></form></div>
@@ -421,10 +439,10 @@ function walkMin(a, b) { // 직선거리에 1.3을 곱하고 분당 75m로 어�
   const h = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2;
   return Math.round(2 * R * Math.asin(Math.sqrt(h)) * 1.3 / 75);
 }
-function toast(t) { const el = $("#toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = "none", 2600); }
+function toast(t, undo) { const el = $("#toast"); el.textContent = t; if (undo) { const b = document.createElement("button"); b.dataset.act = "undo-all"; b.textContent = "되돌리기"; el.appendChild(b); } el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = "none", undo ? 6000 : 2800); }
 
 // ───────── 상태
-const S = { plans: [], cur: null, day: 0, tab: "schedule", chat: [], undo: null, busy: false, sheet: "mid", openOpt: null, focus: null, addMode: false };
+const S = { plans: [], cur: null, day: 0, tab: "schedule", chat: [], undo: null, busy: false, sheet: "mid", openOpt: null, focus: null, addMode: false, addFor: null, past: [], future: [], gone: new Set(), dirty: new Set() };
 const LS = "tripplan.v1";
 const plan = () => S.plans.find(p => p.id === S.cur) || S.plans[0];
 const nid = (p, k) => k + (p.seq = (p.seq || 0) + 1);
@@ -448,22 +466,42 @@ function sortSlots(d) { d.slots.sort((a, b) => (mins(a.time) ?? 0) - (mins(b.tim
 
 // ───────── 저장소: 아티팩트에서는 db, 그 밖에서는 이 브라우저
 let DB = null, dbSeen = false; const chain = {}, timers = {};
-function saveLocal() { try { localStorage.setItem(LS, JSON.stringify({ plans: S.plans.filter(p => !p.example), cur: S.cur })); } catch (e) {} }
-function setSave(t) { $("#save").textContent = t; }
-function persist(p) {
-  if (p.example) { for (const q of S.plans) if (q.example) { delete q.example; if (q !== p) persist(q); } }
+function saveLocal() { try { localStorage.setItem(LS, JSON.stringify({ plans: S.plans.filter(p => !p.example), cur: S.cur, empty: !S.plans.length })); } catch (e) { setSave("이 브라우저에 저장하지 못했어요"); } }
+function setSave(t) { const el = $("#save"); el.textContent = t; el.title = t; el.classList.toggle("fine", /저장됨$|^저장 중$/.test(t)); clearTimeout(setSave.t); if (/저장됨$/.test(t)) setSave.t = setTimeout(() => el.textContent = "", 1800); }
+// 되돌리기: 고치기 전 모양을 차례로 쌓아 둔다
+const snap = new Map();
+const pack = p => { const c = clone(p); delete c.example; delete c.rev; return JSON.stringify(c); };
+function remember(p) { const now = pack(p), was = snap.get(p.id); if (was === now) return; S.past.push({ id: p.id, json: was || null, at: S.plans.indexOf(p) }); if (S.past.length > 60) S.past.shift(); S.future = []; snap.set(p.id, now); }
+function resnap() { for (const p of S.plans) snap.set(p.id, pack(p)); }
+function step(from, to) {
+  const h = from.pop(); if (!h) { toast("더 되돌릴 것이 없어요"); return; }
+  const i = S.plans.findIndex(p => p.id === h.id); to.push({ id: h.id, json: i >= 0 ? pack(S.plans[i]) : null, at: i });
+  S.focus = null; S.addMode = false; S.addFor = null; S.undo = null;
+  if (!h.json) { removePlan(h.id); snap.delete(h.id); if (S.plans[0] && !S.plans.some(p => p.id === S.cur)) S.cur = S.plans[0].id; }
+  else { const q = normalize(JSON.parse(h.json)); if (i >= 0) S.plans[i] = q; else S.plans.splice(Math.max(0, h.at), 0, q); S.gone.delete(q.id); S.cur = q.id; snap.set(q.id, h.json); persist(q, true); }
+  render();
+}
+function undoAll() { if (S.past.length) { step(S.past, S.future); toast("되돌렸어요"); } else toast("되돌릴 것이 없어요"); }
+function redoAll() { if (S.future.length) { step(S.future, S.past); toast("다시 했어요"); } else toast("다시 할 것이 없어요"); }
+function persist(p, quiet) {
+  if (p.example) { for (const q of S.plans) if (q.example) { delete q.example; if (q !== p) persist(q, true); } }
+  if (!quiet) remember(p);
   p.rev = Date.now(); saveLocal();
   if (!DB) { setSave("이 브라우저에 저장됨"); return; }
-  setSave("저장 중"); clearTimeout(timers[p.id]);
+  setSave("저장 중"); S.dirty.add(p.id); clearTimeout(timers[p.id]);
   timers[p.id] = setTimeout(() => {
-    const body = clone(p);
-    chain[p.id] = (chain[p.id] || Promise.resolve()).then(() => DB.doc("plans/" + p.id).set(body))
-      .then(() => setSave("저장됨"), e => setSave(e && e.code === "invalid_argument" ? "이 화면에서는 저장할 수 없어요" : "저장하지 못했어요. 다시 고치면 다시 시도해요"));
+    const body = clone(p), id = p.id;
+    chain[id] = (chain[id] || Promise.resolve()).then(() => S.gone.has(id) ? null : DB.doc("plans/" + id).set(body))
+      .then(() => { const l = S.plans.find(x => x.id === id); if (!l || l.rev === body.rev) S.dirty.delete(id); setSave("저장됨"); }, e => setSave(e && e.code === "invalid_argument" ? "이 화면에서는 저장할 수 없어요" : "저장하지 못했어요. 다시 고치면 다시 시도해요"));
   }, 700);
 }
-function removePlan(id) { S.plans = S.plans.filter(p => p.id !== id); saveLocal(); if (DB) DB.doc("plans/" + id).delete().catch(() => {}); }
+function removePlan(id) {
+  const gone = S.plans.find(p => p.id === id); if (gone && gone.example) for (const q of S.plans) if (q.example && q !== gone) { persist(q, true); break; }
+  S.plans = S.plans.filter(p => p.id !== id); S.gone.add(id); S.dirty.delete(id); clearTimeout(timers[id]); saveLocal();
+  if (DB) chain[id] = (chain[id] || Promise.resolve()).then(() => S.gone.has(id) ? DB.doc("plans/" + id).delete() : null).catch(() => setSave("지운 것을 저장하지 못했어요"));
+}
 function loadLocal() {
-  try { const j = JSON.parse(localStorage.getItem(LS) || "null"); if (j && j.plans && j.plans.length) { S.plans = j.plans.map(normalize); S.cur = j.cur; return true; } } catch (e) {}
+  try { const j = JSON.parse(localStorage.getItem(LS) || "null"); if (j && j.plans && (j.plans.length || j.empty)) { S.plans = j.plans.map(normalize); S.cur = j.cur; return true; } } catch (e) {}
   return false;
 }
 function connectDb() {
@@ -471,20 +509,21 @@ function connectDb() {
   window.claude.use("db").then(db => {
     if (!db) { setSave(S.plans.some(p => p.example) ? "" : "이 브라우저에 저장됨"); return; }
     DB = db;
-    db.collection("plans").onSnapshot(snap => {
-      if (snap.metadata.fromCache && snap.empty) return;
-      const remote = snap.docs.map(d => normalize(clone(d.data())));
+    db.collection("plans").onSnapshot(shot => {
+      if (shot.metadata.fromCache && shot.empty) return;
+      const remote = shot.docs.map(d => normalize(clone(d.data()))).filter(r => !S.gone.has(r.id));
       if (!remote.length) { // 저장소가 비었다. 이 브라우저에만 있던 계획을 올린다
-        if (!snap.metadata.fromCache && !dbSeen) for (const p of S.plans) if (!p.example) persist(p);
+        if (!shot.metadata.fromCache && !dbSeen) for (const p of S.plans) if (!p.example) persist(p, true);
         dbSeen = true; setSave(S.plans.some(p => p.example) ? "" : "저장됨"); return;
       }
       dbSeen = true;
       const mine = new Map(S.plans.filter(p => !p.example).map(p => [p.id, p]));
       const next = remote.map(r => { const l = mine.get(r.id); return l && (l.rev || 0) > (r.rev || 0) ? l : r; });
-      for (const l of mine.values()) if (!remote.some(r => r.id === l.id) && timers[l.id] && (Date.now() - (l.rev || 0) < 5000)) next.push(l);
+      for (const l of mine.values()) if (!remote.some(r => r.id === l.id) && S.dirty.has(l.id)) next.push(l);
       const typing = $("#sheet").classList.contains("on");
-      S.plans = next; if (!S.plans.some(p => p.id === S.cur)) S.cur = S.plans[0].id;
-      saveLocal(); setSave("저장됨"); if (!typing) render();
+      const seen = new Map(S.plans.map(p => [p.id, p])); S.plans = next; if (!S.plans.some(p => p.id === S.cur)) S.cur = S.plans[0].id;
+      const moved = next.some(p => seen.get(p.id) !== p && snap.get(p.id) !== pack(p)) || next.length !== seen.size; resnap();
+      saveLocal(); if (!S.dirty.size) setSave("저장됨"); if (moved && !typing) render();
     }, () => setSave("저장소에 닿지 못했어요. 이 브라우저에만 저장해요"));
   });
 }
@@ -554,8 +593,17 @@ function recommend(p) { // 아직 넣지 않은 제약을 켜면 몇 곳이 걸�
 }
 
 // ───────── 화면
+function focusSig() { const a = document.activeElement; if (!a || !a.closest || !a.closest("#app") || a.closest("#map")) return null; if (a.id) return "#" + a.id;
+  const ds = Object.entries(a.dataset || {}); return ds.length ? a.tagName.toLowerCase() + ds.map(([k, v]) => "[data-" + k.replace(/[A-Z]/g, c => "-" + c.toLowerCase()) + '="' + CSS.escape(v) + '"]').join("") : null; }
 function render() {
-  const p = plan(); if (!p) return;
+  const sig = focusSig(); draw();
+  if (sig && !$("#sheet").classList.contains("on")) { const el = $("#app").querySelector(sig); if (el && el !== document.activeElement) el.focus({ preventScroll: true }); }
+}
+function draw() {
+  $("#undoBtn").hidden = !S.past.length;
+  const p = plan(); $("#planSel").hidden = !p; $("#tabs").hidden = !p;
+  if (!p) { S.tab = "plan"; for (const v of document.querySelectorAll(".view")) v.classList.toggle("on", v.id === "v-plan");
+    $("#v-plan").innerHTML = `<div class="start"><h2>여행 계획이 없어요</h2><p class="muted">여행지와 날짜를 넣으면 날짜별 일정표가 생겨요.</p><div class="addrow"><button class="btn pri" data-act="plan-new">새 여행 계획 만들기</button><button class="btn" data-act="plan-import">가져오기</button><button class="btn" data-act="plan-example">예시 보기</button></div></div>`; return; }
   S.cur = p.id; if (S.day >= p.days.length) S.day = p.days.length - 1;
   const sel = $("#planSel"); sel.innerHTML = S.plans.map(q => `<option value="${esc(q.id)}"${q.id === p.id ? " selected" : ""}>${esc(q.name)}</option>`).join("");
   const iss = check(p), n = iss.filter(i => i.sev !== "확인").length, cnt = $("#cnt");
@@ -575,13 +623,13 @@ function vSchedule(p, iss) {
   el.dataset.key = p.id + "/" + S.day;
   const chips = `<button class="dc all${S.day < 0 ? " on" : ""}" style="--c:#1F2430" data-act="day" data-i="-1"><b>전체</b><span>한눈에</span></button>` + p.days.map((d, i) => {
     const mine = iss.filter(x => x.date === d.date && x.sev !== "확인"); const dot = mine.length ? `<i class="${mine.some(x => x.sev === "충돌") ? "" : "c"}"></i>` : "";
-    return `<button class="dc${i === S.day ? " on" : ""}" style="--c:${dayColor(i)}" data-act="day" data-i="${i}" aria-label="${esc(dayLabel(d.date))}"><b>${dateOf(d.date).getDate()}</b><span>${WD[wd(d.date)]}</span>${dot}</button>`; }).join("");
+    return `<button class="dc${i === S.day ? " on" : ""}" style="--c:${dayColor(i)}" data-act="day" data-i="${i}" aria-label="${esc(dayLabel(d.date))}"><b>${dateOf(d.date).getDate()}</b><span>${WD[wd(d.date)]}</span>${dot}</button>`; }).join("") + (p.days.length ? `<button class="dc plus" data-act="day-add" data-i="${p.days.length - 1}" aria-label="마지막에 하루 넣기" title="마지막에 하루 넣기"><b>+</b><span>하루</span></button>` : "");
   const ex = "", exFoot = p.example ? "예시 계획이에요. 위치는 대략 잡은 값이고, 하나라도 고치면 저장돼요. " : "";
   let body;
   if (S.day < 0 || !p.days.length) {
     body = ex + `<div class="dayhd"><b>한눈에 보기</b></div>` + (p.days.length ? `<table><tbody>` +
       p.days.map((d, i) => `<tr><td class="num" style="white-space:nowrap"><button class="linkbtn" style="color:${dayColor(i)};font:600 15px var(--num)" data-act="day" data-i="${i}">${esc(md(d.date))} ${WD[wd(d.date)]}</button></td><td><b>${esc(d.stay.name || "")}</b><div class="small muted">${d.slots.map(s => esc(s.title)).join(", ")}</div></td></tr>`).join("") + `</tbody></table>`
-      : `<p class="muted">날짜가 없어요. 계획 탭에서 여행 날짜를 넣으면 날짜가 생겨요.</p>`) + `<p class="foot">${exFoot}<span id="mapNote"></span></p>`;
+      : `<p class="muted">날짜가 없어요. 여행 날짜를 넣으면 날짜별 일정표가 생겨요.</p><div class="addrow"><button class="btn pri" data-act="premise-edit">여행 날짜 넣기</button></div>`) + `<p class="foot">${exFoot}<span id="mapNote"></span></p>`;
   } else {
     const d = p.days[S.day];
     const stops = d.slots.map((s, si) => {
@@ -603,9 +651,10 @@ function vSchedule(p, iss) {
           <div class="row">${!on || (os.length > 1 && s.pick !== o.id) ? `<button class="btn sm pri" data-act="pick" data-slot="${esc(s.id)}" data-opt="${esc(o.id)}">이걸로 고르기</button>` : ""}
             <a class="small" href="${esc(g)}" target="_blank" rel="noopener">구글 지도</a>
             ${o.unv ? `<button class="linkbtn" data-act="verify" data-opt="${esc(o.id)}">확인함</button>` : ""}
-            <button class="linkbtn" data-act="opt-edit" data-opt="${esc(o.id)}">고치기</button>${hasPos(o) ? `<button class="linkbtn" data-act="pin-move" data-opt="${esc(o.id)}">핀 옮기기</button>` : ""}</div>` : ""}</div></li>`; }).join("");
+            <button class="linkbtn" data-act="opt-edit" data-opt="${esc(o.id)}">고치기</button>${hasPos(o) ? `<button class="linkbtn" data-act="pin-move" data-opt="${esc(o.id)}">핀 옮기기</button>` : `<button class="linkbtn" data-act="pin-set" data-opt="${esc(o.id)}">지도에서 위치 정하기</button>`}
+            ${os.length > 1 && s.pick === o.id ? `<button class="linkbtn" data-act="unpick" data-slot="${esc(s.id)}">고르기 취소</button>` : ""}<button class="linkbtn" style="color:var(--bad)" data-act="opt-del" data-opt="${esc(o.id)}">지우기</button></div>` : ""}</div></li>`; }).join("");
       return `<li class="stop" id="slot-${esc(s.id)}"><div class="mk${placed ? "" : " dot"}">${placed ? si + 1 : ""}</div><div>
-        <div class="hd"><span class="tm">${esc(s.time || "")}</span><h3><button class="head" style="border:0;background:none;padding:0;font:inherit;text-align:left" data-act="slot-focus" data-slot="${esc(s.id)}">${esc(s.title)}</button></h3><button class="linkbtn" data-act="slot-edit" data-slot="${esc(s.id)}">고치기</button></div>
+        <div class="hd"><span class="tm">${esc(s.time || "")}</span><h3><button class="head" style="border:0;background:none;padding:0;font:inherit;text-align:left" data-act="slot-focus" data-slot="${esc(s.id)}">${esc(s.title)}</button></h3><button class="linkbtn" data-act="slot-edit" data-slot="${esc(s.id)}" aria-label="${esc(s.title)} 칸 고치기">고치기</button><button class="linkbtn" style="color:var(--bad)" data-act="slot-del" data-slot="${esc(s.id)}" aria-label="${esc(s.title)} 칸 지우기">지우기</button></div>
         ${sm ? `<div class="same">${esc(dayLabel(sm.d.date))} ${esc(sm.s.title)}과 동일</div>` : ""}${issHtml(sIss)}
         <div class="${os.length > 1 ? "grp" : ""}">${os.length > 1 ? `<div class="cap">${esc(s.title)} 옵션 ${os.length}곳 가운데 한 곳만 가요</div>` : ""}<ul class="opts">${opts}</ul>
         ${s.same ? "" : `<div class="row" style="margin-top:4px"><button class="linkbtn" data-act="opt-add" data-slot="${esc(s.id)}">옵션 넣기</button></div>`}</div></div></li>`; }).join("");
@@ -613,13 +662,14 @@ function vSchedule(p, iss) {
     const dir = pts.length > 1 ? "https://www.google.com/maps/dir/?api=1&origin=" + pts[0].lat + "," + pts[0].lng + "&destination=" + pts[pts.length - 1].lat + "," + pts[pts.length - 1].lng +
       (pts.length > 2 ? "&waypoints=" + pts.slice(1, -1).slice(0, 9).map(q => q.lat + "," + q.lng).join("%7C") : "") + "&travelmode=walking" : "";
     body = ex + `<div class="dayhd"><b>${esc(md(d.date))} <span class="wk">${WD[wd(d.date)]}요일</span></b><span>${d.stay.name ? "숙소 " + esc(d.stay.name) : "숙소 없음"}</span>${d.move ? `<span class="chip">${esc(d.move)}</span>` : ""}
-        <button class="linkbtn" data-act="stay-edit">숙소 고치기</button></div>
+        <button class="linkbtn" data-act="stay-edit">${d.stay.name ? "숙소 고치기" : "숙소 넣기"}</button><button class="linkbtn" data-act="day-edit">날짜 고치기</button></div>
+      ${d.slots.length ? "" : `<p class="muted">아직 일정이 없어요. 일정 칸을 넣고, 칸마다 갈 만한 곳을 옵션으로 적어 두세요.</p>`}
       <ol class="stops">${stops}</ol>
       <div class="addrow"><button class="btn" data-act="slot-add">일정 칸 넣기</button>${dir ? `<a class="btn" style="text-decoration:none;color:inherit" href="${esc(dir)}" target="_blank" rel="noopener">구글 지도에서 동선 열기</a>` : ""}</div>
       <p class="foot">${exFoot}<span id="mapNote"></span></p>`;
   }
   el.style.setProperty("--c", S.day < 0 ? "#1F2430" : dayColor(S.day));
-  el.innerHTML = `<div id="mapSlot"></div><div class="daybar">${chips}</div>${S.day < 0 ? "" : S.addMode ? `<div class="addbar">지도를 움직여 넣을 자리를 가운데 표시에 맞추세요.<div class="btns"><button class="btn sm pri" data-act="add-here-opt">여기에 옵션 넣기</button><button class="btn sm" data-act="add-here-stay">여기를 숙소로</button><button class="btn sm" data-act="add-cancel">그만두기</button></div></div><div class="cross" id="cross"></div>`
+  el.innerHTML = `<div id="mapSlot"></div><div class="daybar">${chips}</div>${S.day < 0 ? "" : S.addMode ? `<div class="addbar">${S.addFor ? esc(S.addFor.name) + " 위치예요. " : ""}지도를 움직여 넣을 자리를 가운데 표시에 맞추세요.<div class="btns">${S.addFor ? `<button class="btn sm pri" data-act="add-here-for">여기로 정하기</button>` : `<button class="btn sm pri" data-act="add-here-opt">여기에 옵션 넣기</button><button class="btn sm" data-act="add-here-stay">여기를 숙소로</button>`}<button class="btn sm" data-act="add-cancel">그만두기</button></div></div><div class="cross" id="cross"></div>`
       : `<div class="mapbtns">${S.focus ? `<button class="btn sm" data-act="map-all">하루 전체 보기</button>` : ""}<button class="btn sm" data-act="add-mode">위치 넣기</button></div>`}
     <div class="sheet s-${S.sheet}" id="daySheet"><button class="grab" id="grab" aria-label="일정 목록 높이 바꾸기"><i></i></button><div class="sheetbody" id="sheetBody">${body}</div></div>`;
   $("#sheetBody").scrollTop = keep;
@@ -639,20 +689,18 @@ function grabInit() { // 손잡이를 누르면 높이가 바뀌고, 끌면 끈 
 function vCheck(p, iss) {
   const hard = iss.filter(i => i.sev === "충돌"), soft = iss.filter(i => i.sev === "제약"), unv = iss.filter(i => i.sev === "확인");
   const row = i => `<button class="issrow" data-act="goto" data-date="${esc(i.date || "")}" data-slot="${esc(i.slot || "")}"><span class="when">${i.date ? esc(dayLabel(i.date)) : "계획"}</span><span>${esc(i.msg)}${i.llm ? ` <span class="chip note">LLM 확인</span>` : ""}</span></button>`;
-  const cons = p.cons.map(c => { const m = CON[c.type] || CON.custom;
-    const v = m.kind === "time" ? `<input class="v" type="time" data-con="${esc(c.id)}" value="${esc(c.value)}" aria-label="값">` : m.kind === "num" ? `<input class="v" type="number" min="1" data-con="${esc(c.id)}" value="${esc(c.value)}" aria-label="값"><span class="small">${esc(m.unit)}</span>`
-      : m.kind === "sel" ? `<select class="v" style="width:auto" data-con="${esc(c.id)}" aria-label="값">${Object.entries(m.sel).map(([k, t]) => `<option value="${k}"${c.value === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>` : "";
-    return `<div class="con"><label><input type="checkbox" data-conon="${esc(c.id)}"${c.on ? " checked" : ""}> <span>${esc(c.type === "custom" ? c.text : m.name)}${c.type === "custom" ? ` <span class="chip note">LLM이 확인</span>` : ""}</span></label>${v}
-      <button class="linkbtn" data-act="con-del" data-id="${esc(c.id)}">빼기</button></div>`; }).join("");
+  const cval = c => { const m = CON[c.type]; return !m || !m.kind ? "" : m.kind === "sel" ? m.sel[c.value] || "" : c.value + (m.unit || ""); };
+  const cons = p.cons.map(c => `<div class="con"><label><input type="checkbox" data-conon="${esc(c.id)}"${c.on ? " checked" : ""}> <span>${esc(c.type === "custom" ? c.text : (CON[c.type] || CON.custom).name)} <b>${esc(cval(c))}</b>${c.type === "custom" ? ` <span class="chip note">LLM이 확인</span>` : ""}</span></label>
+      ${c.type === "custom" || (CON[c.type] || {}).kind ? `<button class="linkbtn" data-act="con-edit" data-id="${esc(c.id)}">고치기</button>` : ""}<button class="linkbtn" style="color:var(--bad)" data-act="con-del" data-id="${esc(c.id)}">지우기</button></div>`).join("");
   const recs = recommend(p).map((r, i) => `<div class="card sug"><b>${esc(r.type === "custom" ? r.text : CON[r.type].name)}${r.type !== "custom" && r.value != null && CON[r.type].kind ? " " + esc(CON[r.type].kind === "sel" ? CON[r.type].sel[r.value] : r.value + (CON[r.type].unit || "")) : ""}</b>
     <div class="why">${r.llm ? "LLM 추천. " : ""}${esc(r.reason || "")}${r.n != null ? " 켜면 " + r.n + "곳이 걸려요." : ""}</div>
     <div class="addrow"><button class="btn sm pri" data-act="rec-yes" data-i="${i}">제약으로 넣기</button><button class="btn sm" data-act="rec-no" data-i="${i}">넘기기</button></div></div>`).join("");
   $("#v-check").innerHTML = `<div class="sum"><div class="bad"><b>${hard.length}</b>일정 충돌</div><div class="c"><b>${soft.length}</b>제약 위반</div><div class="n"><b>${unv.length}</b>확인 필요</div></div>
     <h2>일정 충돌</h2>${hard.length ? hard.map(row).join("") : `<p class="muted">없어요.</p>`}
-    <h2>제약 위반</h2>${soft.length ? soft.map(row).join("") : `<p class="muted">없어요.</p>`}
+    <h2>제약 위반</h2>${soft.length ? soft.map(row).join("") : `<p class="muted">없어요.</p>`}${(p.aiIssues || []).length ? `<div class="addrow"><button class="btn sm" data-act="ai-clear">LLM 점검 결과 지우기</button></div>` : ""}
     ${unv.length ? `<h2>확인 필요</h2><p class="muted small">LLM이 넣었거나 영업 여부가 불확실한 장소예요. 구글 지도로 확인한 뒤 확인함을 누르세요.</p>` + unv.map(row).join("") : ""}
     <h2>제약 추천</h2>${recs || `<p class="muted">지금은 추천할 제약이 없어요.</p>`}
-    <div class="addrow"><button class="btn sm" data-act="rec-llm">LLM에게 제약 추천받기</button></div>
+    <div class="addrow"><button class="btn sm" data-act="rec-llm">LLM에게 제약 추천받기</button>${p.skip.length ? `<button class="btn sm" data-act="skip-clear">넘긴 추천 다시 보기</button>` : ""}</div>
     <h2>여행 제약</h2>${cons || `<p class="muted">아직 없어요. 추천을 받거나 직접 넣으세요.</p>`}
     <div class="addrow"><button class="btn sm" data-act="con-add">제약 넣기</button><button class="btn sm" data-act="con-llm">글로 적은 제약을 LLM으로 점검</button></div>
     <p class="muted small">걷는 시간은 직선거리로 어림한 값이에요. 영업시간은 넣은 값으로만 확인해요.</p>`;
@@ -661,29 +709,29 @@ function vCheck(p, iss) {
 function vChat(p) {
   const log = $("#log");
   log.innerHTML = (S.chat.length ? "" : `<div class="msg a">이 계획을 읽고 답해요. 고쳐 달라고 하면 고친 자리를 알려 주고, 마음에 들지 않으면 되돌릴 수 있어요. 제가 넣은 장소는 확인 필요로 표시돼요.</div>`) +
-    S.chat.map((m, i) => `<div class="msg ${m.role === "user" ? "u" : "a"}">${esc(m.text)}${m.changes && m.changes.length ? `<ul>${m.changes.map(c => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}${m.sources && m.sources.length ? `<div class="src">${m.sources.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a>`).join("")}</div>` : ""}${m.undo && S.undo && S.undo.at === i ? `<div class="addrow"><button class="btn sm" data-act="undo">고친 내용 되돌리기</button></div>` : ""}</div>`).join("") +
+    S.chat.map((m, i) => `<div class="msg ${m.role === "user" ? "u" : "a"}">${esc(m.text)}${m.changes && m.changes.length ? `<ul>${m.changes.map(c => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}${m.sources && m.sources.length ? `<div class="src">${m.sources.map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a>`).join("")}</div>` : ""}${m.fix ? `<div class="addrow"><button class="btn sm" data-act="llm-set">연결 설정 열기</button></div>` : ""}${m.undo && S.undo && S.undo.at === i ? `<div class="addrow"><button class="btn sm" data-act="undo">고친 내용 되돌리기</button></div>` : ""}</div>`).join("") +
     (S.busy ? `<div class="msg a muted">답을 쓰고 있어요</div>` : "");
   log.scrollTop = log.scrollHeight;
   const d = p.days[Math.max(0, S.day)];
   $("#quick").innerHTML = ["제약에 걸린 자리를 고쳐 줘", d ? dayLabel(d.date) + " 저녁 옵션을 더 넣어 줘" : "", "내 취향에서 제약으로 넣을 것을 추천해 줘", "빠진 것이 있는지 봐 줘"].filter(Boolean).map(t => `<button class="btn sm" data-act="quick">${esc(t)}</button>`).join("");
-  $("#chatSend").disabled = S.busy;
-  $("#llmState").innerHTML = LLM.kind === "none" ? `LLM이 연결되지 않았어요. <button class="linkbtn" data-act="llm-set">연결하기</button>` : LLM.kind === "custom" ? `내 LLM 주소로 연결됨 <button class="linkbtn" data-act="llm-set">바꾸기</button>` : "";
+  $("#chatSend").disabled = S.busy; const log2 = S.chat.length ? `<button class="linkbtn" data-act="chat-clear">대화 지우기</button>` : "";
+  $("#llmState").innerHTML = `${llmLine()} <button class="linkbtn" data-act="llm-set">${LLM.kind === "none" ? "연결하기" : "연결 설정"}</button> ${log2}`;
 }
 
 function vPlan(p) {
   const total = p.budget.reduce((a, b) => a + (Number(b.amt) || 0), 0), pct = p.limit ? Math.min(100, Math.round(total / p.limit * 100)) : 0;
-  const li = (arr, key, done) => arr.map((t, i) => `<li class="${done && t.done ? "done" : ""}">${done ? `<input type="checkbox" data-todo="${i}"${t.done ? " checked" : ""} aria-label="완료">` : ""}<span>${esc(done ? t.text : t)}</span><button class="linkbtn" data-act="li-del" data-k="${key}" data-i="${i}">빼기</button></li>`).join("");
+  const li = (arr, key, done) => arr.map((t, i) => `<li class="${done && t.done ? "done" : ""}">${done ? `<input type="checkbox" data-todo="${i}"${t.done ? " checked" : ""} aria-label="완료">` : ""}<span>${esc(done ? t.text : t)}</span><button class="linkbtn" data-act="li-edit" data-k="${key}" data-i="${i}">고치기</button><button class="linkbtn" style="color:var(--bad)" data-act="li-del" data-k="${key}" data-i="${i}">지우기</button></li>`).join("");
   $("#v-plan").innerHTML = exBanner(p) + `<h2>여행 전제</h2><div class="card"><dl class="kv">
       <dt>여행지</dt><dd>${esc(p.dest || "")}</dd><dt>기간</dt><dd class="num">${esc(p.start || "")}부터 ${esc(p.end || "")}까지</dd>
       <dt>출발하는 집</dt><dd>${esc(p.home || "")}</dd><dt>예산 한도</dt><dd class="num">${p.limit ? won(p.limit) : "없음"}</dd></dl>
       <div class="addrow"><button class="btn sm" data-act="premise-edit">전제 고치기</button></div></div>
-    <h2>꼭 가려는 장소와 꼭 할 일</h2><ul class="plain">${li(p.must, "must")}</ul><div class="addrow"><button class="btn sm" data-act="li-add" data-k="must">넣기</button></div>
-    <h2>여행 취향</h2><ul class="plain">${li(p.tastes, "tastes")}</ul><div class="addrow"><button class="btn sm" data-act="li-add" data-k="tastes">넣기</button></div>
+    <h2>꼭 가려는 장소와 꼭 할 일</h2><ul class="plain">${li(p.must, "must")}</ul><div class="addrow"><button class="btn sm" data-act="li-edit" data-k="must" data-i="-1">넣기</button></div>
+    <h2>여행 취향</h2><ul class="plain">${li(p.tastes, "tastes")}</ul><div class="addrow"><button class="btn sm" data-act="li-edit" data-k="tastes" data-i="-1">넣기</button></div>
     <h2>여행 예산</h2><div class="card"><div class="total num">${won(total)}</div><div class="small muted">${p.limit ? "한도 " + won(p.limit) : "한도 없음"}</div><div class="bar${p.limit && total > p.limit ? " over" : ""}"><i style="width:${pct}%"></i></div>
-      <table><tbody>${p.budget.map((b, i) => `<tr><td>${esc(b.label)}</td><td class="num" style="text-align:right">${won(b.amt)}</td><td style="width:1%;white-space:nowrap"><button class="linkbtn" data-act="bud-edit" data-i="${i}">고치기</button></td></tr>`).join("")}</tbody></table>
+      <table><tbody>${p.budget.map((b, i) => `<tr><td>${esc(b.label)}</td><td class="num" style="text-align:right">${won(b.amt)}</td><td style="width:1%;white-space:nowrap"><button class="linkbtn" data-act="bud-edit" data-i="${i}">고치기</button> &nbsp;<button class="linkbtn" style="color:var(--bad)" data-act="bud-del" data-i="${i}">지우기</button></td></tr>`).join("")}</tbody></table>
       <div class="addrow"><button class="btn sm" data-act="bud-edit" data-i="-1">항목 넣기</button></div></div>
-    <h2>남은 결정</h2><ul class="plain">${li(p.todo, "todo", true)}</ul><div class="addrow"><button class="btn sm" data-act="li-add" data-k="todo">넣기</button></div>
-    <h2>장소 참고</h2>${p.notes.map((n, i) => `<div class="card"><b>${esc(n.title)}</b><div class="notebody">${esc(n.text)}</div><div class="addrow"><button class="linkbtn" data-act="note-edit" data-i="${i}">고치기</button></div></div>`).join("")}
+    <h2>남은 결정</h2><ul class="plain">${li(p.todo, "todo", true)}</ul><div class="addrow"><button class="btn sm" data-act="li-edit" data-k="todo" data-i="-1">넣기</button></div>
+    <h2>장소 참고</h2>${p.notes.map((n, i) => `<div class="card"><b>${esc(n.title)}</b><div class="notebody">${esc(n.text)}</div><div class="addrow"><button class="linkbtn" data-act="note-edit" data-i="${i}">고치기</button><button class="linkbtn" style="color:var(--bad)" data-act="note-del" data-i="${i}">지우기</button></div></div>`).join("")}
     <div class="addrow"><button class="btn sm" data-act="note-edit" data-i="-1">참고 넣기</button></div>`;
 }
 
@@ -715,7 +763,7 @@ function mapAttach(p) {
   if (!mapEl) { mapEl = document.createElement("div"); mapEl.id = "map"; }
   slot.appendChild(mapEl);
   if (!MAP) {
-    MAP = L.map(mapEl, { zoomControl: false, attributionControl: true }); MAP.attributionControl.setPrefix(false); MAP.attributionControl.setPosition("topright");
+    MAP = L.map(mapEl, { zoomControl: false, attributionControl: true }); MAP.attributionControl.setPrefix(false); MAP.attributionControl.setPosition("topleft"); if (matchMedia("(min-width:900px)").matches) L.control.zoom({ position: "bottomright", zoomInTitle: "크게", zoomOutTitle: "작게" }).addTo(MAP);
     tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" });
     tiles.on("tileload", () => { tileOk = true; mapNote(); }); tiles.on("tileerror", () => { tileBad++; mapNote(); }); tiles.addTo(MAP);
     layer = L.layerGroup().addTo(MAP);
@@ -735,10 +783,10 @@ function mapAttach(p) {
       const g = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((o.local || o.name) + " " + (p.dest || ""));
       const pop = () => `<div class="pop"><div class="sub">${esc(s.time || "")} ${esc(s.title)}${os.length > 1 ? " 옵션 " + (oi + 1) : ""}</div><b>${esc(o.name)}</b>${o.local ? `<div class="sub">${esc(o.local)}</div>` : ""}
         <div class="btns">${eff !== o || (os.length > 1 && s.pick !== o.id) ? `<button class="btn sm pri" data-act="pick" data-slot="${esc(s.id)}" data-opt="${esc(o.id)}">이걸로 고르기</button>` : ""}<a class="btn sm" href="${esc(g)}" target="_blank" rel="noopener">구글 지도</a>
-        <button class="btn sm" data-act="opt-edit" data-opt="${esc(o.id)}">고치기</button><button class="btn sm" data-act="pin-move" data-opt="${esc(o.id)}">핀 옮기기</button></div></div>`;
+        <button class="btn sm" data-act="opt-edit" data-opt="${esc(o.id)}">고치기</button><button class="btn sm" data-act="pin-move" data-opt="${esc(o.id)}">핀 옮기기</button><button class="btn sm bad" data-act="opt-del" data-opt="${esc(o.id)}">지우기</button></div></div>`;
       m.on("contextmenu", () => L.popup({ offset: [0, -10], autoPanPaddingTopLeft: [16, 84], autoPanPaddingBottomRight: [16, popPad()] }).setLatLng([o.lat, o.lng]).setContent(pop()).openOn(MAP));
       m.on("click", () => { if (S.addMode) return; S.openOpt = s.id + "/" + o.id; focusOn(s.id, o.id); const el = document.querySelector('#slot-' + s.id + ' [data-opt="' + o.id + '"]') || document.getElementById("slot-" + s.id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); });
-      m.on("dragend", () => { const ll = m.getLatLng(); o.lat = Number(ll.lat.toFixed(5)); o.lng = Number(ll.lng.toFixed(5)); toast(o.name + " 위치를 옮겼어요"); changed(p); });
+      m.on("dragend", () => { const ll = m.getLatLng(); o.lat = Number(ll.lat.toFixed(5)); o.lng = Number(ll.lng.toFixed(5)); changed(p, o.name + " 위치를 옮겼어요"); });
       if (isF && inF) m.bindTooltip(o.name, { permanent: true, direction: "right", offset: [18, 0] });
       marks[o.id] = m; }); });
     if (hasPos(d.stay) && (full || !di || d.stay.name !== p.days[di - 1].stay.name)) { bounds.push([d.stay.lat, d.stay.lng]); L.marker([d.stay.lat, d.stay.lng], { icon: icon("home" + (full && S.focus ? " dim" : ""), "숙", c), zIndexOffset: 800, title: d.stay.name }).bindTooltip("숙소 " + d.stay.name, { direction: "top", offset: [0, -14] }).addTo(layer); } };
@@ -761,134 +809,262 @@ function placeCross() { // 넣을 자리 표시를 보이는 지도 가운데에
 }
 function crossPos() { const c = $("#cross"); const ll = MAP.containerPointToLatLng([parseFloat(c.style.left), parseFloat(c.style.top)]); return ll.lat.toFixed(5) + ", " + ll.lng.toFixed(5); }
 function addOptAt(p, pos) { const dd = p.days[S.day], own = dd.slots.filter(x => !x.same);
-  openSheet("이 위치를 어느 일정 칸에 넣을까요", [{ k: "slot", label: "일정 칸", type: "select", v: S.focus ? S.focus.slot : (own[0] ? own[0].id : "new"), opts: [...own.map(x => [x.id, (x.time || "") + " " + x.title]), ["new", "새 일정 칸 만들기"]] }],
-    o => { if (o.slot === "new") { setTimeout(() => editSlot(p, dd, null)); toast("일정 칸을 만든 뒤 다시 위치를 넣으세요"); return; } const f = findSlot(p, o.slot); setTimeout(() => editOpt(p, f.s, null, pos)); }); }
+  openSheet("이 위치를 어느 일정 칸에 넣을까요", [{ k: "slot", label: "일정 칸", type: "select", v: S.focus && own.some(x => x.id === S.focus.slot) ? S.focus.slot : (own[0] ? own[0].id : "new"), opts: [...own.map(x => [x.id, (x.time || "") + " " + x.title]), ["new", "새 일정 칸 만들기"]] }],
+    o => { if (o.slot === "new") { setTimeout(() => editSlot(p, dd, null, ns => setTimeout(() => editOpt(p, ns, null, pos)))); return; } const f = findSlot(p, o.slot); setTimeout(() => editOpt(p, f.s, null, pos)); }); }
 function popPad() { const sh = $("#daySheet"); return matchMedia("(min-width:900px)").matches || !sh ? 20 : Math.min(sh.offsetHeight, (mapEl ? mapEl.clientHeight : 600) * .62) + 12; }
 function mapNote() { const n = $("#mapNote"); if (!n) return; n.textContent = (!tileOk && tileBad ? "이 화면에서는 거리 지도를 불러올 수 없어 핀과 동선만 보여요. " : "") + (S.day < 0 ? "색은 날짜, 숫자는 날짜예요." : "핀 번호는 목록 번호와 같아요. 2-1과 2-2는 2번 일정 칸의 옵션이고, 점선은 가지 않는 옵션이에요. 핀을 길게 누르면 고르기와 옮기기가 나오고, 위치 넣기를 누르거나 빈 곳을 길게 누르면 그 자리에 옵션이나 숙소를 넣어요."); }
 function flash(el) { el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 900); }
 
 // ───────── 입력 시트
-let sheetSave = null;
-function openSheet(title, fields, onSave, extra) {
-  const f = $("#sheetForm");
-  f.innerHTML = `<h2>${esc(title)}</h2>` + fields.map(x => {
+let sheetSave = null, sheetClose = null, sheetFrom = null, sheetWas = "", sheetAsked = false;
+const sheetState = () => JSON.stringify([...$("#sheetForm").querySelectorAll("input,textarea,select")].map(x => x.type === "checkbox" ? x.checked : x.value));
+function openSheet(title, fields, onSave, extra, opt) {
+  const f = $("#sheetForm"), ox = opt || {}; if (!$("#sheet").classList.contains("on")) sheetFrom = focusSig();
+  f.innerHTML = `<h2 id="sheetTitle">${esc(title)}</h2>` + fields.map(x => {
     const id = "f-" + x.k, v = x.v ?? "";
     if (x.type === "info") return `<p class="muted small">${esc(x.label)}</p>`;
+    if (x.type === "html") return x.html;
     if (x.type === "check") return `<div class="f"><div class="cks"><label><input type="checkbox" id="${id}"${v ? " checked" : ""}> ${esc(x.label)}</label></div></div>`;
     if (x.type === "days") return `<div class="f"><label>${esc(x.label)}</label><div class="cks">${WD.map((w, i) => `<label><input type="checkbox" data-wd="${i}"${(v || []).includes(i) ? " checked" : ""}> ${w}</label>`).join("")}</div></div>`;
     if (x.type === "select") return `<div class="f"><label for="${id}">${esc(x.label)}</label><select id="${id}">${x.opts.map(([k, t]) => `<option value="${esc(k)}"${String(v) === String(k) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
     if (x.type === "textarea") return `<div class="f"><label for="${id}">${esc(x.label)}</label><textarea id="${id}" rows="${x.rows || 3}">${esc(v)}</textarea></div>`;
-    return `<div class="f"><label for="${id}">${esc(x.label)}</label><input id="${id}" type="${x.type || "text"}" value="${esc(v)}"${x.step ? ` step="${x.step}"` : ""}${x.ph ? ` placeholder="${esc(x.ph)}"` : ""}></div>`;
+    return `<div class="f"><label for="${id}">${esc(x.label)}</label><input id="${id}" type="${x.type || "text"}" value="${esc(v)}"${x.step ? ` step="${x.step}"` : ""}${x.min != null ? ` min="${x.min}"` : ""}${x.ph ? ` placeholder="${esc(x.ph)}"` : ""} autocomplete="off"></div>`;
   }).join("") + `<div class="acts">${(extra || []).map((e, i) => `<button type="button" class="btn ${e.cls || ""}" data-x="${i}">${esc(e.label)}</button>`).join("")}<span class="sp"></span>
-    <button type="button" class="btn" data-x="close">닫기</button>${onSave ? `<button type="submit" class="btn pri">저장</button>` : ""}</div>`;
-  sheetSave = () => { const o = {}; for (const x of fields) { if (x.type === "info") continue; const el = document.getElementById("f-" + x.k);
+    <button type="button" class="btn" data-x="close">닫기</button>${onSave ? `<button type="submit" class="btn pri">${esc(ox.save || "저장")}</button>` : ""}</div>`;
+  sheetSave = onSave && (() => { const o = {}; for (const x of fields) { if (x.type === "info" || x.type === "html") continue; const el = document.getElementById("f-" + x.k);
       if (x.type === "days") o[x.k] = [...f.querySelectorAll("[data-wd]")].filter(c => c.checked).map(c => Number(c.dataset.wd));
       else if (x.type === "check") o[x.k] = el.checked; else if (x.type === "number") o[x.k] = el.value === "" ? null : Number(el.value); else o[x.k] = el.value.trim(); }
-    return onSave(o); };
-  f.onclick = e => { const b = e.target.closest("[data-x]"); if (!b) return; if (b.dataset.x === "close") return closeSheet(); const r = extra[Number(b.dataset.x)].run(); if (r !== false) closeSheet(); };
-  $("#sheet").classList.add("on"); const first = f.querySelector("input,textarea,select"); if (first && fields.length) first.focus();
+    return onSave(o); });
+  sheetClose = ox.onClose || null;
+  f.onclick = e => { const b = e.target.closest("[data-x]"); if (!b) return; if (b.dataset.x === "close") return closeSheet(); const r = extra[Number(b.dataset.x)].run(); if (r !== false) closeSheet(true); };
+  $("#sheet").classList.add("on"); f.scrollTop = 0; sheetWas = sheetState(); sheetAsked = false;
+  const first = f.querySelector("input:not([type=checkbox]),textarea,select") || f.querySelector("button"); if (first) first.focus();
 }
-function closeSheet() { $("#sheet").classList.remove("on"); }
-$("#sheetForm").addEventListener("submit", e => { e.preventDefault(); if (sheetSave && sheetSave() !== false) closeSheet(); });
-$("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
+function closeSheet(done) { $("#sheet").classList.remove("on"); const c = sheetClose; sheetClose = null; if (c && done !== true) c();
+  const el = sheetFrom && $("#app").querySelector(sheetFrom); if (el) el.focus({ preventScroll: true }); }
+function askClose() { // 적던 것이 있으면 한 번 더 확인한다
+  if (sheetState() === sheetWas || sheetAsked) return closeSheet(); sheetAsked = true; toast("저장하지 않은 내용이 있어요. 한 번 더 하면 닫혀요"); }
+$("#sheetForm").addEventListener("submit", e => { e.preventDefault(); if (sheetSave && sheetSave() !== false) closeSheet(true); });
+let downOn = null; $("#sheet").addEventListener("pointerdown", e => { downOn = e.target; });
+$("#sheet").addEventListener("click", e => { if (e.target.id === "sheet" && downOn === e.target) askClose(); });
 function confirmSheet(title, label, run) { openSheet(title, [], null, [{ label, cls: "bad", run }]); }
-function changed(p) { persist(p); render(); }
+function changed(p, msg) { persist(p); render(); if (msg) toast(msg, true); }
+const ask0 = t => { toast(t); return false; };
 
-function editSlot(p, d, s) {
+// ───────── 고치기에 쓰는 것
+const LISTS = { must: "꼭 가려는 장소와 꼭 할 일", tastes: "여행 취향", todo: "남은 결정" };
+const okVal = (type, v) => type === "start" ? /^\d{2}:\d{2}$/.test(v) : type === "walk" ? Number(v) > 0 : type === "reserve" ? v === "day" || v === "all" : false;
+function parsePos(t) { // 위도와 경도, 또는 구글 지도 주소에서 위치를 읽는다
+  t = String(t || ""); try { t = decodeURIComponent(t); } catch (e) {}
+  const N = "(-?\\d+(?:\\.\\d+)?)", m = t.match(new RegExp("!3d" + N + "!4d" + N)) || t.match(new RegExp("[?&](?:q|query|ll|destination)=" + N + "\\s*,\\s*" + N)) || t.match(new RegExp("@" + N + "," + N)) || (/https?:/.test(t) ? null : t.match(new RegExp("^\\s*\\(?" + N + "\\s*[, ]\\s*" + N + "\\)?\\s*$")));
+  if (!m) return null; const a = Number(m[1]), b = Number(m[2]); return Math.abs(a) <= 90 && Math.abs(b) <= 180 ? [a, b] : null;
+}
+const POSHELP = "위치. 위도, 경도 숫자나 구글 지도 주소를 붙여 넣어요. 비워 두면 핀이 없어져요", POSBAD = "위치를 읽지 못했어요. 짧은 주소는 열어서 나온 긴 주소를 붙여 넣으세요";
+const followers = (p, id) => p.days.flatMap(d => d.slots).filter(s => s.same === id);
+function handOver(p, s) { // 이 칸과 옵션이 같은 칸이 있으면, 첫 칸이 옵션을 넘겨받는다
+  const fs = followers(p, s.id); if (!fs.length) return; const [h, ...rest] = fs; h.opts = s.opts; delete h.same; for (const r of rest) r.same = h.id; }
+function dropSlot(p, s) { const f = findSlot(p, s.id); if (!f) return; if (!s.same) handOver(p, s); f.d.slots.splice(f.d.slots.indexOf(s), 1); }
+function dropOpt(p, s, o) { s.opts.splice(s.opts.indexOf(o), 1); for (const d of p.days) for (const x of d.slots) if (x.pick === o.id) delete x.pick; if (S.focus && S.focus.opt === o.id) S.focus = null; }
+const plusDay = (s, n) => { const d = dateOf(s); d.setDate(d.getDate() + n); return fmtDate(d); };
+function redate(p) { p.days.forEach((d, i) => { d.date = plusDay(p.start, i); }); p.end = p.days[p.days.length - 1].date; }
+function insertDay(p, i) { p.start = p.days[0].date; p.days.splice(i + 1, 0, { date: "", stay: { ...p.days[i].stay }, slots: [] }); redate(p); }
+function deleteDay(p, i) { p.start = p.days[0].date; const d = p.days[i]; for (const s of [...d.slots]) dropSlot(p, s); p.days.splice(i, 1); if (p.days.length) redate(p); else { p.start = ""; p.end = ""; } }
+function rebuildDays(p) { // 날짜가 바뀌면 일정도 맞춘다. 시작하는 날을 옮겨 빠지는 날이 생기면 여행 전체를 옮긴 것으로 본다
+  if (!p.start || !p.end || p.end < p.start) return 0; const old = p.days, n = Math.min(60, Math.round((dateOf(p.end) - dateOf(p.start)) / 864e5) + 1); p.end = plusDay(p.start, n - 1);
+  const inside = old.every(d => d.date >= p.start && d.date <= p.end), move = old.length && !inside && old[0].date !== p.start, by = new Map(old.map((d, i) => [move ? plusDay(p.start, i) : d.date, d]));
+  const dates = Array.from({ length: n }, (_, i) => plusDay(p.start, i)), lost = [...by].filter(([k]) => !dates.includes(k)).map(x => x[1]); let cut = 0;
+  for (const d of lost) { cut += d.slots.length; for (const s of [...d.slots]) dropSlot(p, s); }
+  const days = []; for (const k of dates) { const d = by.get(k) || { stay: { ...(days.length ? days[days.length - 1].stay : { name: "" }) }, slots: [] }; d.date = k; days.push(d); }
+  p.days = days; return cut;
+}
+
+// ───────── 고치기 창
+function editSlot(p, d, s, then) {
   const isNew = !s; const others = []; for (const dd of p.days) for (const ss of dd.slots) if ((!s || ss.id !== s.id) && !ss.same && ss.opts.length) others.push([ss.id, dayLabel(dd.date) + " " + ss.title]);
   openSheet(isNew ? "일정 칸 넣기" : "일정 칸 고치기", [
-    { k: "time", label: "시작 시각", type: "time", v: s ? s.time : "12:00" }, { k: "title", label: "제목. 구역 이름과 할 일을 합쳐 적어요", v: s ? s.title : "", ph: "라다이 거리 저녁" },
+    { k: "title", label: "제목. 구역 이름과 할 일을 합쳐 적어요", v: s ? s.title : "", ph: "라다이 거리 저녁" }, { k: "time", label: "시작 시각", type: "time", v: s ? s.time : "12:00" },
     { k: "date", label: "날짜", type: "select", v: d.date, opts: p.days.map(x => [x.date, dayLabel(x.date)]) },
-    { k: "same", label: "옵션을 다른 일정 칸과 같게", type: "select", v: s ? s.same || "" : "", opts: [["", "따로 적기"], ...others] },
+    ...(then || !others.length ? [] : [{ k: "same", label: "옵션을 다른 일정 칸과 같게", type: "select", v: s ? s.same || "" : "", opts: [["", "따로 적기"], ...others] }]),
     { k: "fixed", label: "항공편처럼 옮길 수 없는 칸", type: "check", v: s ? s.fixed : false },
-  ], o => { if (!o.title) { toast("제목을 적어 주세요"); return false; }
-    if (isNew) { s = { id: nid(p, "s"), opts: [] }; } else d.slots.splice(d.slots.indexOf(s), 1);
-    Object.assign(s, { time: o.time, title: o.title, fixed: o.fixed }); if (o.same) s.same = o.same; else delete s.same;
-    const nd = p.days.find(x => x.date === o.date) || d; nd.slots.push(s); sortSlots(nd); S.day = p.days.indexOf(nd); changed(p);
-  }, isNew ? [] : [{ label: "이 칸 지우기", cls: "bad", run: () => { d.slots.splice(d.slots.indexOf(s), 1); for (const dd of p.days) for (const ss of dd.slots) if (ss.same === s.id) delete ss.same; changed(p); } }]);
+  ], o => { if (!o.title) return ask0("제목을 적어 주세요");
+    if (isNew) s = { id: nid(p, "s"), opts: [] }; else d.slots.splice(d.slots.indexOf(s), 1);
+    Object.assign(s, { time: o.time, title: o.title, fixed: o.fixed }); const nd = p.days.find(x => x.date === o.date) || d; nd.slots.push(s); sortSlots(nd);
+    const same = o.same || "";
+    if (same && same !== s.same) { if (!s.same) handOver(p, s); s.same = followers(p, same).includes(s) || findSlot(p, same) ? same : undefined; s.opts = []; delete s.pick; }
+    else if (!same && s.same) { const from = optsOf(p, s), k = from.findIndex(x => x.id === s.pick); s.opts = from.map(x => ({ ...clone(x), id: nid(p, "o") })); if (k >= 0) s.pick = s.opts[k].id; delete s.same; }
+    S.day = p.days.indexOf(nd); S.focus = null; changed(p, isNew ? o.title + " 칸을 넣었어요" : o.title + " 칸을 고쳤어요"); if (then) then(s);
+  }, isNew ? [] : [
+    { label: "복사", run: () => { const c = clone(s); c.id = nid(p, "s"); c.title = s.title + " 복사"; delete c.pick; c.opts = c.opts.map(x => ({ ...x, id: nid(p, "o") })); d.slots.push(c); sortSlots(d); changed(p, "칸을 복사했어요"); } },
+    { label: "지우기", cls: "bad", run: () => { dropSlot(p, s); S.focus = null; changed(p, s.title + " 칸을 지웠어요"); } }]);
 }
 function editOpt(p, s, o, pos) {
-  const isNew = !o, os = s.opts, i = o ? os.indexOf(o) : -1;
+  const isNew = !o, os = s.opts, i = o ? os.indexOf(o) : -1, slots = p.days.flatMap(d => d.slots.filter(x => !x.same).map(x => [x.id, dayLabel(d.date) + " " + x.title]));
   openSheet(isNew ? "옵션 넣기" : "옵션 고치기", [
     { k: "name", label: "이름", v: o ? o.name : "" }, { k: "local", label: "현지 철자. 검색할 때 써요", v: o ? o.local : "" },
+    { k: "pos", label: POSHELP, v: o && hasPos(o) ? o.lat + ", " + o.lng : (pos || ""), ph: "47.4870, 19.0586" },
     { k: "menu", label: "대표 메뉴나 할 일. 음식 이름으로 적어요", type: "textarea", rows: 2, v: o ? o.menu : "" }, { k: "note", label: "메모", v: o ? o.note : "" },
-    { k: "open", label: "여는 시각", type: "time", v: o ? o.open : "" }, { k: "close", label: "닫는 시각. 자정은 비워 두세요", type: "time", v: o && o.close !== "24:00" ? o.close : "" },
+    { k: "open", label: "여는 시각", type: "time", v: o ? o.open : "" }, { k: "close", label: "닫는 시각. 자정이나 그 뒤면 비워 두세요", type: "time", v: o && o.close !== "24:00" ? o.close : "" },
     { k: "closed", label: "쉬는 요일", type: "days", v: o ? o.closed : [] },
     { k: "by", label: "가는 방법", type: "select", v: o ? o.by || "walk" : "walk", opts: [["walk", "걷기"], ["transit", "대중교통"], ["taxi", "택시"]] },
-    { k: "reserve", label: "예약해야 함", type: "check", v: o ? o.reserve : false }, { k: "crowd", label: "사람이 많음", type: "check", v: o ? o.crowd : false },
+    { k: "reserve", label: "예약해야 함", type: "check", v: o ? o.reserve : false }, { k: "crowd", label: "사람이 많음", type: "check", v: o ? o.crowd : false }, { k: "unv", label: "아직 확인하지 않은 곳", type: "check", v: o ? o.unv : false },
     { k: "foods", label: "먹는 음식. 쉼표로 나눠 적으면 겹치는지 확인해요", v: o ? (o.foods || []).join(", ") : "" },
-    { k: "pos", label: "위치. 구글 지도에서 복사한 위도, 경도", v: o && hasPos(o) ? o.lat + ", " + o.lng : (pos || ""), ph: "47.4870, 19.0586" },
-  ], v => { if (!v.name) { toast("이름을 적어 주세요"); return false; }
-    const m = v.pos.match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/); if (v.pos && !m) { toast("위치는 위도, 경도 숫자 두 개로 적어 주세요"); return false; }
-    if (isNew) { o = { id: nid(p, "o") }; os.push(o); }
-    Object.assign(o, { name: v.name, local: v.local, menu: v.menu, note: v.note, open: v.open, close: v.close, closed: v.closed, by: v.by, reserve: v.reserve, crowd: v.crowd,
-      foods: v.foods.split(",").map(x => x.trim()).filter(Boolean), lat: m ? Number(m[1]) : null, lng: m ? Number(m[2]) : null }); changed(p);
+    { k: "slot", label: "들어갈 일정 칸", type: "select", v: s.id, opts: slots },
+  ], v => { if (!v.name) return ask0("이름을 적어 주세요"); const m = parsePos(v.pos); if (v.pos && !m) return ask0(POSBAD);
+    if (isNew) o = { id: nid(p, "o") }; const to = findSlot(p, v.slot).s;
+    Object.assign(o, { name: v.name, local: v.local, menu: v.menu, note: v.note, open: v.open, close: v.close || (o.close === "24:00" ? "24:00" : ""), closed: v.closed, by: v.by, reserve: v.reserve, crowd: v.crowd, foods: v.foods.split(",").map(x => x.trim()).filter(Boolean), lat: m ? m[0] : null, lng: m ? m[1] : null });
+    if (v.unv) o.unv = true; else delete o.unv;
+    if (isNew) to.opts.push(o); else if (to !== s) { dropOpt(p, s, o); to.opts.push(o); }
+    S.openOpt = to.id + "/" + o.id; S.focus = null; changed(p, isNew ? o.name + " 옵션을 넣었어요" : o.name + " 옵션을 고쳤어요");
   }, isNew ? [] : [
-    { label: "위로", run: () => { if (i > 0) { os.splice(i, 1); os.splice(i - 1, 0, o); changed(p); } } },
-    { label: "아래로", run: () => { if (i < os.length - 1) { os.splice(i, 1); os.splice(i + 1, 0, o); changed(p); } } },
-    { label: "지우기", cls: "bad", run: () => { os.splice(i, 1); changed(p); } }]);
+    ...(i > 0 ? [{ label: "위로", run: () => { os.splice(i, 1); os.splice(i - 1, 0, o); changed(p, "순서를 바꿨어요"); } }] : []),
+    ...(i < os.length - 1 ? [{ label: "아래로", run: () => { os.splice(i, 1); os.splice(i + 1, 0, o); changed(p, "순서를 바꿨어요"); } }] : []),
+    { label: "지우기", cls: "bad", run: () => { dropOpt(p, s, o); changed(p, o.name + " 옵션을 지웠어요"); } }]);
 }
-function rebuildDays(p) { // 기간이 바뀌면 날짜를 맞춘다. 있던 날은 그대로 둔다
-  if (!p.start || !p.end) return; const a = dateOf(p.start), b = dateOf(p.end); if (b < a) return; const old = new Map(p.days.map(d => [d.date, d])), days = [];
-  for (let d = new Date(a); d <= b && days.length < 60; d.setDate(d.getDate() + 1)) { const k = fmtDate(d); days.push(old.get(k) || { date: k, stay: { ...(days.length ? days[days.length - 1].stay : { name: "" }) }, slots: [] }); }
-  p.days = days;
+function editDay(p, i) {
+  const d = p.days[i], swap = j => { const a = p.days[i], b = p.days[j], t = a.date; a.date = b.date; b.date = t; p.days[i] = b; p.days[j] = a; S.day = j; S.focus = null; changed(p, "날짜를 바꿨어요"); };
+  openSheet(dayLabel(d.date), [{ type: "info", label: "하루를 넣거나 지우면 뒤 날짜가 하루씩 밀리거나 당겨져요. 숙소와 일정은 함께 움직여요." }], null, [
+    { label: "뒤에 하루 넣기", run: () => { insertDay(p, i); S.day = i + 1; S.focus = null; changed(p, "하루를 넣었어요"); } },
+    ...(i > 0 ? [{ label: "앞 날과 바꾸기", run: () => swap(i - 1) }] : []), ...(i < p.days.length - 1 ? [{ label: "뒤 날과 바꾸기", run: () => swap(i + 1) }] : []),
+    { label: "이 날 일정 모두 비우기", cls: "bad", run: () => { for (const s of [...d.slots]) dropSlot(p, s); S.focus = null; changed(p, "일정을 비웠어요"); } },
+    { label: "이 날 지우기", cls: "bad", run: () => { const t = dayLabel(d.date); deleteDay(p, i); S.day = Math.min(i, p.days.length - 1); S.focus = null; changed(p, t + " 하루를 지웠어요"); } }]);
+  $("#sheetForm .acts").classList.add("menulist");
 }
 function editPremise(p, isNew) {
   openSheet(isNew ? "새 여행 계획" : "여행 전제 고치기", [
-    { k: "name", label: "계획 이름", v: p.name }, { k: "dest", label: "여행지. 구글 지도 검색에 붙여요", v: p.dest, ph: "Budapest" },
+    { k: "name", label: "계획 이름", v: p.name, ph: "부다페스트 여행" }, { k: "dest", label: "여행지. 구글 지도 검색에 붙여요", v: p.dest, ph: "Budapest" },
     { k: "start", label: "시작하는 날짜", type: "date", v: p.start }, { k: "end", label: "끝내는 날짜", type: "date", v: p.end },
-    { k: "home", label: "출발하는 집", v: p.home }, { k: "limit", label: "두 사람 예산 한도. 원", type: "number", v: p.limit, step: 10000 },
-    ...(isNew ? [] : [{ type: "info", label: "기간을 줄이면 빠지는 날짜의 일정 칸도 함께 지워져요." }]),
-  ], o => { if (!o.name) { toast("계획 이름을 적어 주세요"); return false; } if (o.start && o.end && o.end < o.start) { toast("끝내는 날짜가 시작하는 날짜보다 일러요"); return false; }
-    Object.assign(p, o); rebuildDays(p); if (isNew) { S.plans.push(p); S.cur = p.id; S.day = 0; } changed(p); });
+    { k: "home", label: "출발하는 집", v: p.home }, { k: "limit", label: "두 사람 예산 한도. 원", type: "number", v: p.limit, step: 10000, min: 0 },
+    ...(isNew ? [] : [{ type: "info", label: "여행을 통째로 다른 날짜로 옮기면 일정도 함께 옮겨져요. 기간을 줄이면 빠지는 날의 일정은 지워져요." }]),
+  ], o => { if (!o.name) return ask0("계획 이름을 적어 주세요"); if (!o.start !== !o.end) return ask0("시작하는 날짜와 끝내는 날짜를 모두 넣어 주세요"); if (o.end < o.start) return ask0("끝내는 날짜가 시작하는 날짜보다 일러요");
+    if (!o.start && p.days.length) return ask0("날짜를 비울 수 없어요. 날짜마다 있는 날짜 고치기에서 지우세요");
+    const had = p.days.length, moved = o.start !== p.start || o.end !== p.end; Object.assign(p, o); const cut = moved ? rebuildDays(p) : 0;
+    if (isNew) { S.plans.push(p); S.cur = p.id; S.gone.delete(p.id); S.chat = []; S.undo = null; S.focus = null; location.hash = "schedule"; S.tab = "schedule"; } if (!had) S.day = 0;
+    changed(p, isNew ? "계획을 만들었어요" : cut ? "빠진 날의 일정 칸 " + cut + "개가 지워졌어요" : "여행 전제를 고쳤어요"); });
 }
 function editStay(p, d, pos) {
   openSheet(dayLabel(d.date) + " 숙소", [{ k: "name", label: "숙소 이름", v: d.stay.name }, { k: "local", label: "현지 철자", v: d.stay.local },
-    { k: "pos", label: "위치. 위도, 경도", v: pos || (hasPos(d.stay) ? d.stay.lat + ", " + d.stay.lng : "") }, { k: "move", label: "숙소를 옮기는 날이면 옮기는 방법", v: d.move, ph: "택시로 이동" },
+    { k: "pos", label: POSHELP, v: pos || (hasPos(d.stay) ? d.stay.lat + ", " + d.stay.lng : "") }, { k: "move", label: "숙소를 옮기는 날이면 옮기는 방법", v: d.move, ph: "택시로 이동" },
     { k: "after", label: "뒤 날짜에도 같은 숙소로 넣기", type: "check", v: false }],
-    o => { const m = o.pos.match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/); const st = { name: o.name, local: o.local, lat: m ? Number(m[1]) : null, lng: m ? Number(m[2]) : null };
-      d.stay = st; d.move = o.move; if (o.after) for (const x of p.days.slice(p.days.indexOf(d) + 1)) x.stay = { ...st }; changed(p); });
+    o => { const m = parsePos(o.pos); if (o.pos && !m) return ask0(POSBAD); if (!o.name && o.pos) return ask0("숙소 이름을 적어 주세요"); const st = { name: o.name, local: o.local, lat: m ? m[0] : null, lng: m ? m[1] : null };
+      d.stay = st; d.move = o.move; if (o.after) for (const x of p.days.slice(p.days.indexOf(d) + 1)) x.stay = { ...st }; changed(p, "숙소를 고쳤어요"); },
+    d.stay.name ? [{ label: "지우기", cls: "bad", run: () => { d.stay = { name: "" }; d.move = ""; changed(p, "숙소를 지웠어요"); } }] : []);
 }
+function editCon(p, c) {
+  const type = c ? c.type : null, m = c ? CON[c.type] : null;
+  const val = (t, v) => CON[t].kind === "time" ? { k: "v", label: "시각", type: "time", v } : CON[t].kind === "num" ? { k: "v", label: "한도. " + CON[t].unit, type: "number", min: 1, v } : CON[t].kind === "sel" ? { k: "v", label: "언제", type: "select", v, opts: Object.entries(CON[t].sel) } : null;
+  if (!c) return openSheet("제약 넣기", [{ k: "type", label: "종류", type: "select", v: "custom", opts: Object.entries(CON).filter(([k]) => k === "custom" || !p.cons.some(x => x.type === k)).map(([k, x]) => [k, x.name]) },
+    { k: "text", label: "글로 적는 제약이면 조건을 적어요. LLM이 확인해요", v: "", ph: "하루에 큰 일은 하나만 넣는다" }],
+    o => { if (o.type === "custom" && !o.text) return ask0("조건을 적어 주세요"); const n = { id: nid(p, "c"), type: o.type, on: true, value: CON[o.type].def, text: o.type === "custom" ? o.text : undefined }; p.cons.push(n); changed(p, "제약을 넣었어요"); if (CON[o.type].kind) setTimeout(() => editCon(p, n)); });
+  openSheet(type === "custom" ? "제약 고치기" : m.name, [type === "custom" ? { k: "text", label: "조건", v: c.text } : val(type, c.value)],
+    o => { if (type === "custom") { if (!o.text) return ask0("조건을 적어 주세요"); c.text = o.text; p.aiIssues = []; } else { if (!okVal(type, o.v)) return ask0("값을 적어 주세요"); c.value = o.v; } changed(p, "제약을 고쳤어요"); },
+    [{ label: "지우기", cls: "bad", run: () => { p.cons = p.cons.filter(x => x !== c); changed(p, "제약을 지웠어요"); } }]);
+}
+function mover(p, arr, i, x) { return [...(i > 0 ? [{ label: "위로", run: () => { arr.splice(i, 1); arr.splice(i - 1, 0, x); changed(p, "순서를 바꿨어요"); } }] : []), ...(i < arr.length - 1 ? [{ label: "아래로", run: () => { arr.splice(i, 1); arr.splice(i + 1, 0, x); changed(p, "순서를 바꿨어요"); } }] : [])]; }
+const killer = (p, arr, i) => ({ label: "지우기", cls: "bad", run: () => { arr.splice(i, 1); changed(p, "지웠어요"); } });
+function editItem(p, k, i) { const arr = p[k], it = arr[i], td = k === "todo";
+  openSheet(LISTS[k] + (it == null ? " 넣기" : " 고치기"), [{ k: "t", label: "한 줄로 적어요", v: it == null ? "" : td ? it.text : it }],
+    o => { if (!o.t) return ask0("내용을 적어 주세요"); if (it == null) arr.push(td ? { text: o.t, done: false } : o.t); else if (td) it.text = o.t; else arr[i] = o.t; changed(p, it == null ? "넣었어요" : "고쳤어요"); }, it == null ? [] : [...mover(p, arr, i, it), killer(p, arr, i)]); }
+function editBudget(p, i) { const it = p.budget[i];
+  openSheet(it ? "예산 항목 고치기" : "예산 항목 넣기", [{ k: "label", label: "항목", v: it ? it.label : "", ph: "항공" }, { k: "amt", label: "두 사람 금액. 원", type: "number", v: it ? it.amt : "", step: 10000, min: 0 }],
+    o => { if (!o.label) return ask0("항목을 적어 주세요"); if (it) Object.assign(it, { label: o.label, amt: o.amt || 0 }); else p.budget.push({ label: o.label, amt: o.amt || 0 }); changed(p, it ? "고쳤어요" : "넣었어요"); }, it ? [...mover(p, p.budget, i, it), killer(p, p.budget, i)] : []); }
+function editNote(p, i) { const it = p.notes[i];
+  openSheet(it ? "장소 참고 고치기" : "장소 참고 넣기", [{ k: "title", label: "장소", v: it ? it.title : "" }, { k: "text", label: "요일 순으로 한 줄씩 적어요", type: "textarea", rows: 7, v: it ? it.text : "" }],
+    o => { if (!o.title) return ask0("장소를 적어 주세요"); if (it) Object.assign(it, o); else p.notes.push(o); changed(p, it ? "고쳤어요" : "넣었어요"); }, it ? [...mover(p, p.notes, i, it), killer(p, p.notes, i)] : []); }
 function exportPlan(p) {
-  const text = JSON.stringify(p, null, 1), name = (p.name || "여행 계획").replace(/[^\p{L}\p{N} ._-]/gu, "") + ".json";
-  const show = () => { openSheet("내보내기", [{ k: "t", label: "이 글을 복사해 두면 가져오기로 다시 넣을 수 있어요", type: "textarea", rows: 8, v: text }], null,
-    [{ label: "복사", run: () => { navigator.clipboard.writeText(text).then(() => toast("복사했어요"), () => toast("복사하지 못했어요. 글을 직접 골라 복사하세요")); return false; } }]); };
+  const c = clone(p); delete c.example; delete c.rev; const text = JSON.stringify(c, null, 1), name = (p.name || "여행 계획").replace(/[^\p{L}\p{N} ._-]/gu, "") + ".json";
+  const show = () => { openSheet("내보내기", [{ k: "t", label: "이 글을 복사해 두면 가져오기로 다시 넣을 수 있어요", type: "textarea", rows: 8, v: text }], null, [{ label: "복사", run: () => { copyText(text); return false; } }]); };
   const viaA = () => { try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name; a.click(); toast("파일로 내보냈어요"); } catch (e) { show(); } };
-  if (window.claude && window.claude.use) window.claude.use("downloads").then(dl => dl ? dl.save({ filename: name, data: text }).then(() => toast("파일로 내보냈어요"), show) : show()); else viaA();
+  if (IN_CLAUDE) window.claude.use("downloads").then(dl => dl ? dl.save({ filename: name, data: text }).then(() => toast("파일로 내보냈어요"), show) : show()); else viaA();
 }
+function copyText(t) { const no = () => toast("복사하지 못했어요. 글을 직접 골라 복사하세요"); try { return navigator.clipboard.writeText(t).then(() => { toast("복사했어요"); return true; }, no); } catch (e) { no(); return Promise.resolve(false); } }
 function importPlan() {
-  openSheet("가져오기", [{ k: "t", label: "내보낸 글을 붙여 넣으세요", type: "textarea", rows: 8, v: "" }], o => {
-    try { const j = JSON.parse(o.t); if (!j || !Array.isArray(j.days)) throw 0; delete j.example; j.id = "p" + Date.now().toString(36); normalize(j); S.plans.push(j); S.cur = j.id; S.day = 0; changed(j); toast("가져왔어요"); }
-    catch (e) { toast("여행 계획으로 읽을 수 없는 글이에요"); return false; } });
+  openSheet("가져오기", [{ type: "html", html: `<div class="f"><label for="impFile">내보낸 파일 고르기</label><input type="file" id="impFile" accept=".json,application/json"></div>` }, { k: "t", label: "또는 내보낸 글 붙여 넣기", type: "textarea", rows: 6, v: "" }], o => {
+    try { const j = JSON.parse(o.t); if (!j || !Array.isArray(j.days) || j.days.some(d => !/^\d{4}-\d{2}-\d{2}$/.test(d.date))) throw 0; delete j.example; j.id = "p" + Date.now().toString(36); normalize(j); S.plans.push(j); S.cur = j.id; S.day = 0; S.focus = null; changed(j, "가져왔어요"); }
+    catch (e) { return ask0("여행 계획으로 읽을 수 없는 글이에요"); } }, [], { save: "가져오기" });
+  $("#impFile").onchange = e => { const f = e.target.files[0]; if (f) f.text().then(t => { $("#f-t").value = t; toast("파일을 읽었어요. 가져오기를 누르세요"); }); };
 }
+function newPlan() { const p = plan(); editPremise(normalize({ id: "p" + Date.now().toString(36), name: "", dest: "", start: "", end: "", home: p ? p.home : "", limit: null }), true); }
 function menu() {
   const p = plan();
-  openSheet("계획 메뉴", [], null, [
-    { label: "새 여행 계획 만들기", run: () => { setTimeout(() => editPremise(normalize({ id: "p" + Date.now().toString(36), name: "", dest: "", start: "", end: "", home: p ? p.home : "", limit: null }), true)); } },
-    { label: "이 계획 복사하기", run: () => { const c = clone(p); c.id = "p" + Date.now().toString(36); c.name = p.name + " 복사"; delete c.example; S.plans.push(c); S.cur = c.id; changed(c); toast("복사했어요"); } },
-    { label: "이 계획 내보내기", run: () => { setTimeout(() => exportPlan(p)); } }, { label: "계획 가져오기", run: () => { setTimeout(importPlan); } },
-    { label: "이 계획 지우기", cls: "bad", run: () => { setTimeout(() => confirmSheet(p.name + " 계획을 지울까요? 되돌릴 수 없어요.", "지우기", () => {
-      if (S.plans.length < 2) { toast("계획이 하나뿐이라 지울 수 없어요"); return; } removePlan(p.id); S.cur = S.plans[0].id; S.day = 0; render(); })); } },
+  openSheet("메뉴", [], null, [
+    { label: "새 여행 계획 만들기", run: () => { setTimeout(newPlan); } },
+    ...(p ? [{ label: "이름과 날짜 고치기", run: () => { setTimeout(() => editPremise(p, false)); } },
+      { label: "이 계획 복사하기", run: () => { const c = clone(p); c.id = "p" + Date.now().toString(36); c.name = p.name + " 복사"; delete c.example; S.plans.push(c); S.cur = c.id; changed(c, "복사했어요"); } },
+      { label: "이 계획 내보내기", run: () => { setTimeout(() => exportPlan(p)); } }] : []),
+    { label: "계획 가져오기", run: () => { setTimeout(importPlan); } }, { label: "LLM 연결 설정", run: () => { setTimeout(llmSettings); } },
+    ...(S.future.length ? [{ label: "다시 하기", run: redoAll }] : []),
+    ...(p ? [{ label: "이 계획 지우기", cls: "bad", run: () => { setTimeout(() => confirmSheet(p.name + " 계획을 지울까요?", "지우기", () => {
+      S.past.push({ id: p.id, json: pack(p), at: S.plans.indexOf(p) }); S.future = []; removePlan(p.id); snap.delete(p.id); S.cur = S.plans[0] ? S.plans[0].id : null; S.day = 0; S.focus = null; S.chat = []; S.undo = null; render(); toast(p.name + " 계획을 지웠어요", true); })); } }] : []),
   ]);
   $("#sheetForm .acts").classList.add("menulist");
 }
 
-// ───────── LLM: 아티팩트에서는 Claude, 그 밖에서는 사용자가 정한 주소
-const LLM = { kind: "none", sample: null, cfg: null };
-try { LLM.cfg = JSON.parse(localStorage.getItem(LS + ".llm") || "null"); if (LLM.cfg && LLM.cfg.url) LLM.kind = "custom"; } catch (e) {}
-if (window.claude && window.claude.use) window.claude.use("sample").then(s => { if (!s) return; LLM.sample = s; LLM.kind = "claude";
-  if (s.limits) s.limits().then(l => { if (l && l.webSearch) $("#webWrap").hidden = false; }).catch(() => {}); if (S.tab === "chat") render(); });
+// ───────── LLM 연결. Claude 안에서는 저절로, 그 밖에서는 복사해서 묻기나 키 하나로
+const IN_CLAUDE = !!(window.claude && window.claude.use);
+const LLM = { kind: "none", sample: null, cfg: null, then: null };
+try { LLM.cfg = JSON.parse(localStorage.getItem(LS + ".llm") || "null"); } catch (e) {}
+function kindOf(c) { return !c ? "none" : c.kind ? c.kind : c.url ? "custom" : "none"; }
+LLM.kind = kindOf(LLM.cfg); if (IN_CLAUDE && LLM.kind !== "copy") LLM.kind = "wait";
+const sampleReady = !IN_CLAUDE ? Promise.resolve() : window.claude.use("sample").then(s => {
+  if (s) { LLM.sample = s; LLM.kind = "claude"; if (s.limits) s.limits().then(l => { if (l && l.webSearch) $("#webWrap").hidden = false; }).catch(() => {}); } else if (LLM.kind === "wait") LLM.kind = LLM.cfg && LLM.cfg.kind === "copy" ? "copy" : "none";
+  if (S.tab === "chat" && plan()) render(); }).catch(() => { LLM.kind = "none"; });
+function setLlm(cfg) { LLM.cfg = cfg; LLM.kind = kindOf(cfg); try { if (cfg) localStorage.setItem(LS + ".llm", JSON.stringify(cfg)); else localStorage.removeItem(LS + ".llm"); } catch (e) { toast("이 브라우저에 연결을 기억하지 못해요. 새로 열면 다시 연결하세요"); } if (S.tab === "chat" && plan()) render(); }
+function llmLine() { return { claude: "Claude와 연결돼 있어요.", wait: "Claude와 연결하는 중이에요.", copy: "복사해서 묻는 방법을 쓰고 있어요.", key: "Claude와 키로 연결돼 있어요.", custom: "다른 LLM과 연결돼 있어요.", none: "아직 연결하지 않았어요." }[LLM.kind]; }
+async function llmReady(then) { // 연결이 없으면 연결 창을 열고, 연결되면 하던 일을 이어서 한다
+  if (LLM.kind === "wait") { toast("Claude와 연결하는 중이에요"); await Promise.race([sampleReady, new Promise(r => setTimeout(r, 12000))]); }
+  if (LLM.kind !== "none" && LLM.kind !== "wait") return true; llmSettings(then); return false; }
+function llmError(e) {
+  const c = e && e.code, st = e && e.status, m = (e && e.message) || "";
+  if (c === "rate_limited" || st === 429) return "지금은 요청이 많아요. 잠시 뒤에 다시 보내 주세요."; if (c === "not_granted") return "Claude를 쓰는 것이 허락되지 않았어요. 다시 보내서 허락하거나, 연결 설정에서 복사해서 묻기를 고르세요.";
+  if (st === 401) return "키가 맞지 않아요. 처음부터 끝까지 복사했는지 확인해 주세요."; if (/credit balance/i.test(m)) return "Claude Console에 남은 크레딧이 없어요. Console의 Billing에서 채운 뒤 다시 보내 주세요.";
+  if (st === 403) return "이 키로는 쓸 수 없어요. 키의 권한을 확인해 주세요."; if (st === 404) return "모델이나 주소를 찾지 못했어요. 연결 설정에서 다시 골라 주세요."; if (st >= 500) return "LLM 쪽이 잠시 바빠요. 조금 뒤에 다시 보내 주세요.";
+  if (e instanceof TypeError) return "LLM에 닿지 못했어요. 인터넷 연결과 주소를 확인해 주세요."; return "답을 받지 못했어요. " + m; }
+async function http(url, o) { const r = await fetch(url, o); let j = null; try { j = await r.json(); } catch (e) {} if (!r.ok) throw Object.assign(new Error((j && j.error && (j.error.message || j.error)) || "오류 " + r.status), { status: r.status }); return j; }
+const API = "https://api.anthropic.com/v1/", heads = k => ({ "content-type": "application/json", "x-api-key": k, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" });
 async function ask(prompt, web) {
   if (LLM.kind === "claude") { const r = await LLM.sample(prompt, { cache: false, webSearch: !!web }); return { text: r.text, sources: (r.sources || []).filter(s => /^https?:\/\//.test(s.url)) }; }
-  if (LLM.kind === "custom") { const c = LLM.cfg; const r = await fetch(c.url, { method: "POST", headers: { "Content-Type": "application/json", ...(c.key ? { Authorization: "Bearer " + c.key } : {}) }, body: JSON.stringify({ model: c.model, messages: [{ role: "user", content: prompt }] }) });
-    if (!r.ok) throw new Error("LLM 주소가 " + r.status + "로 답했어요"); const j = await r.json(); return { text: j.choices ? j.choices[0].message.content : (j.content && j.content[0] ? j.content[0].text : ""), sources: [] }; }
+  if (LLM.kind === "copy") return { text: await copyAsk(prompt), sources: [] };
+  const c = LLM.cfg;
+  if (LLM.kind === "key") { const j = await http(API + "messages", { method: "POST", headers: heads(c.key), body: JSON.stringify({ model: c.model, max_tokens: 8000, messages: [{ role: "user", content: prompt }] }) });
+    if (j.stop_reason === "max_tokens") throw new Error("답이 너무 길어 끊겼어요. 한 번에 조금씩 부탁해 주세요."); return { text: (j.content || []).filter(x => x.type === "text").map(x => x.text).join(""), sources: [] }; }
+  if (LLM.kind === "custom") { const j = await http(c.url, { method: "POST", headers: { "Content-Type": "application/json", ...(c.key ? { Authorization: "Bearer " + c.key } : {}) }, body: JSON.stringify({ model: c.model, messages: [{ role: "user", content: prompt }] }) }); return { text: j.choices ? j.choices[0].message.content : "", sources: [] }; }
   throw new Error("LLM이 연결되지 않았어요");
 }
-function llmSettings() {
-  const c = LLM.cfg || {};
-  openSheet("LLM 연결", [{ type: "info", label: "Claude 안에서 열면 Claude가 답해요. 그 밖에서는 채팅 완성 형식을 받는 주소를 적어 주세요. 키는 이 브라우저에만 저장돼요." },
-    { k: "url", label: "주소", type: "url", v: c.url, ph: "https://.../v1/chat/completions" }, { k: "model", label: "모델 이름", v: c.model }, { k: "key", label: "키", type: "password", v: c.key }],
-    o => { LLM.cfg = o; try { localStorage.setItem(LS + ".llm", JSON.stringify(o)); } catch (e) {} if (LLM.kind !== "claude") LLM.kind = o.url ? "custom" : "none"; render(); });
+function copyAsk(prompt) { return new Promise((ok, no) => {
+  openSheet("복사해서 묻기", [{ type: "html", html: `<div class="way"><ol><li>아래에서 질문을 복사해요. 지금 계획이 함께 들어가요.</li><li>Claude나 쓰던 AI 대화창에 붙여 넣고 보내요.</li><li>받은 답을 통째로 복사해 아래 칸에 붙여 넣어요.</li></ol>
+    <div class="addrow"><button type="button" class="btn sm pri" id="cpQ">질문 복사</button><a class="btn sm" style="text-decoration:none;color:inherit" href="https://claude.ai/new" target="_blank" rel="noopener">Claude 열기</a></div></div>` },
+    { k: "a", label: "받은 답", type: "textarea", rows: 5, v: "" }], o => { if (!o.a) return ask0("받은 답을 붙여 넣어 주세요"); if (!parseJson(o.a)) return ask0("답을 읽지 못했어요. 처음부터 끝까지 복사했는지 확인해 주세요"); ok(o.a); },
+    [], { save: "답 넣기", onClose: () => no({ code: "cancel" }) });
+  $("#cpQ").onclick = () => copyText(prompt); $("#cpQ").focus(); }); }
+const pickModel = ms => ms.find(m => /sonnet/.test(m.id)) || ms.find(m => /opus/.test(m.id)) || ms[0];
+function llmSettings(then) {
+  const c = LLM.cfg || {}, on = LLM.kind, go = typeof then === "function" ? then : null, after = t => { closeSheet(true); toast(t); if (go) setTimeout(go); };
+  let h;
+  if (on === "claude" || on === "wait") h = `<div class="way"><p class="okline" style="color:inherit">${llmLine()}</p><p>Claude 안에서 열어서 따로 설정할 것이 없어요. 처음 물을 때 Claude를 써도 되는지 한 번 물으면 허락해 주세요. 쓰는 양은 내 Claude 사용량에서 나가요.</p><button type="button" class="btn sm pri" id="lGo">대화하러 가기</button></div>`;
+  else {
+    const now = on === "none" ? "" : `<div class="way"><p class="okline" style="color:inherit">${llmLine()}</p>${on === "key" ? `<label for="lModel">모델</label><select id="lModel">${(c.models && c.models.length ? c.models : [{ id: c.model, name: c.model }]).map(m => `<option value="${esc(m.id)}"${m.id === c.model ? " selected" : ""}>${esc(m.name)}</option>`).join("")}</select>` : on === "custom" ? `<p>${esc(c.model || "")}</p>` : ""}<button type="button" class="btn sm bad" id="lOff">연결 끊기</button></div>`;
+    h = now + (on === "copy" ? "" : `<div class="way"><h3>키 없이 바로 쓰기</h3><p>질문을 복사해 쓰던 Claude에 붙여 넣고, 받은 답을 다시 붙여 넣어요. 가입이나 설정이 더 필요 없어요.</p><button type="button" class="btn sm pri" id="lCopy">이 방법으로 쓰기</button></div>`)
+      + (IN_CLAUDE ? "" : `<div class="way"><h3>${on === "key" ? "Claude 키 바꾸기" : "Claude 키로 연결하기"}</h3><p>한 번만 넣으면 앱 안에서 바로 답을 받아요. Claude 구독과는 따로 쓴 만큼 요금이 나와요.</p>
+      <ol><li><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console의 API 키 화면</a>을 열어요.</li><li>Create key를 눌러 만든 키를 복사해요.</li><li>아래에 붙여 넣어요. 모델은 알아서 골라요.</li></ol>
+      <label for="lKey">API 키</label><input type="password" id="lKey" autocomplete="off" placeholder="sk-ant-로 시작해요"><button type="button" class="btn sm pri" id="lKeyGo">연결하기</button><p class="err" id="lKeyErr" role="alert"></p>
+      <p style="margin:8px 0 0">키는 이 브라우저에만 저장되고 Claude에게만 보내요. 여럿이 쓰는 컴퓨터에서는 넣지 마세요.</p></div>
+      <details class="way"${on === "custom" ? " open" : ""}><summary>다른 LLM 쓰기</summary><p style="margin-top:8px">채팅 완성 형식을 받는 주소면 돼요.</p><label for="lUrl">주소</label><input type="url" id="lUrl" value="${esc(c.url || "")}" placeholder="https://.../v1/chat/completions"><label for="lMod">모델 이름</label><input type="text" id="lMod" value="${esc(on === "custom" ? c.model || "" : "")}"><label for="lKey2">키. 없으면 비워 두세요</label><input type="password" id="lKey2" autocomplete="off" value="${esc(on === "custom" ? c.key || "" : "")}"><button type="button" class="btn sm" id="lUrlGo">연결하기</button><p class="err" id="lUrlErr" role="alert"></p></details>`);
+  }
+  openSheet("LLM 연결", [{ type: "html", html: h }], null, []);
+  const at = (id, ev, f) => { const el = document.getElementById(id); if (el) el[ev] = f; };
+  at("lGo", "onclick", () => { closeSheet(true); location.hash = "chat"; }); at("lCopy", "onclick", () => { setLlm({ kind: "copy" }); after("이제 대화에서 물으면 질문을 복사할 수 있어요"); });
+  at("lOff", "onclick", () => { setLlm(null); closeSheet(true); toast("연결을 끊고 키를 지웠어요"); }); at("lModel", "onchange", e => { setLlm({ ...LLM.cfg, model: e.target.value }); toast("모델을 바꿨어요"); });
+  const busy = (b, t) => { b.disabled = t; b.textContent = t ? "확인하는 중" : "연결하기"; };
+  at("lKeyGo", "onclick", async () => { const b = $("#lKeyGo"), er = $("#lKeyErr"), key = $("#lKey").value.trim(); er.textContent = "";
+    if (!key) { er.textContent = "키를 붙여 넣어 주세요."; return; } if (!/^sk-ant-/.test(key)) { er.textContent = "Claude 키는 sk-ant-로 시작해요. 다른 회사 키면 아래 다른 LLM 쓰기에 넣어 주세요."; return; }
+    if (/^sk-ant-admin/.test(key)) { er.textContent = "관리자 키예요. API 키 화면에서 만든 키를 넣어 주세요."; return; }
+    busy(b, true); try { const j = await http(API + "models?limit=100", { headers: heads(key) }), ms = (j.data || []).map(m => ({ id: m.id, name: m.display_name || m.id })); if (!ms.length) throw new Error("쓸 수 있는 모델이 없어요"); const m = pickModel(ms);
+      if (!b.isConnected) return; setLlm({ kind: "key", key, model: m.id, models: ms }); after(m.name + "와 연결했어요"); } catch (e) { er.textContent = llmError(e); if (b.isConnected) busy(b, false); } });
+  at("lUrlGo", "onclick", async () => { const b = $("#lUrlGo"), er = $("#lUrlErr"), cfg = { kind: "custom", url: $("#lUrl").value.trim(), model: $("#lMod").value.trim(), key: $("#lKey2").value.trim() }; er.textContent = "";
+    if (!/^https?:\/\//.test(cfg.url) || !cfg.model) { er.textContent = "주소와 모델 이름을 넣어 주세요."; return; }
+    busy(b, true); try { await http(cfg.url, { method: "POST", headers: { "Content-Type": "application/json", ...(cfg.key ? { Authorization: "Bearer " + cfg.key } : {}) }, body: JSON.stringify({ model: cfg.model, messages: [{ role: "user", content: "안녕" }] }) });
+      if (!b.isConnected) return; setLlm(cfg); after("연결했어요"); } catch (e) { er.textContent = llmError(e); if (b.isConnected) busy(b, false); } });
+  for (const [i, g] of [["lKey", "lKeyGo"], ["lUrl", "lUrlGo"], ["lMod", "lUrlGo"], ["lKey2", "lUrlGo"]]) at(i, "onkeydown", e => { if (e.key === "Enter") { e.preventDefault(); document.getElementById(g).click(); } });
 }
 function brief(p) { // LLM에게 주는 계획. 위치는 빼고 줄인다
   return { name: p.name, dest: p.dest, start: p.start, end: p.end, limit: p.limit, must: p.must, tastes: p.tastes,
@@ -908,10 +1084,15 @@ const RULES = `너는 여행 계획 웹앱 안에서 사용자를 돕는다. 아
 {"op":"remove_option","option":"o1"}
 {"op":"pick_option","slot":"s1","option":"o1"}
 {"op":"set_stay","date":"YYYY-MM-DD","name":"숙소","local":"현지 철자","lat":0,"lng":0}
-{"op":"add_taste","text":"..."} {"op":"add_todo","text":"..."} {"op":"add_note","title":"...","text":"..."} {"op":"set_budget","label":"항목","amt":0}
+{"op":"set_move","date":"YYYY-MM-DD","text":"숙소를 옮기는 방법"}
+{"op":"add_day","after":"YYYY-MM-DD"} {"op":"remove_day","date":"YYYY-MM-DD"}  뒤 날짜가 하루씩 밀리거나 당겨진다
+{"op":"set_premise","fields":{"name":"","dest":"","start":"YYYY-MM-DD","end":"YYYY-MM-DD","home":"","limit":0}}  바꿀 것만 적는다
+{"op":"add_item","list":"must|tastes|todo","text":"..."} {"op":"update_item","list":"must|tastes|todo","old":"지금 글 그대로","text":"새 글","done":true} {"op":"remove_item","list":"must|tastes|todo","old":"지금 글 그대로"}
+{"op":"set_note","title":"장소","text":"..."} {"op":"remove_note","title":"장소"} {"op":"set_budget","label":"항목","amt":원} {"op":"remove_budget","label":"항목"}
+{"op":"set_constraint","type":"start|walk|reserve|crowd|food|custom","value":"...","text":"...","on":true} {"op":"remove_constraint","type":"...","text":"custom일 때 지금 글"}  사용자가 넣거나 빼 달라고 분명히 말한 때만 쓴다
 {"op":"suggest_constraint","type":"start|walk|reserve|crowd|food|custom","value":"start는 HH:MM, walk는 분, reserve는 day나 all","text":"custom일 때 조건 글","reason":"추천하는 이유"}
 규칙: 새 일정 칸에 옵션을 넣으려면 add_slot 다음 add_option의 slot에 "new1", "new2"처럼 add_slot 순서를 적는다.
-켜진 constraints를 지킨다. 사용자가 싫다고 한 이유가 새 취향이면 add_taste를 쓰고, 제약으로 넣을 만하면 suggest_constraint로 추천만 한다. 제약을 직접 켜지 않는다.
+켜진 constraints를 지킨다. 사용자가 싫다고 한 이유가 새 취향이면 add_item의 tastes에 넣고, 제약으로 넣을 만하면 suggest_constraint로 추천만 한다.
 확실하지 않은 장소는 만들어 내지 않는다. 위치를 모르면 lat과 lng를 뺀다. 메뉴는 음식 이름으로 적는다. 콜론과 괄호를 글에 쓰지 않는다.`;
 function parseJson(t) { const m = t.match(/```(?:json)?\s*([\s\S]*?)```/); const s = m ? m[1] : t; const a = s.indexOf("{"), b = s.lastIndexOf("}"); if (a < 0 || b < a) return null; try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { return null; } }
 function applyOps(p, ops) {
@@ -923,62 +1104,82 @@ function applyOps(p, ops) {
     if (op.op === "add_slot") { const d = p.days.find(x => x.date === op.date); if (!d || !op.title) continue; const s = { id: nid(p, "s"), time: op.time || "12:00", title: String(op.title), opts: [] }; d.slots.push(s); sortSlots(d); news.push(s.id); ch.push(dayLabel(d.date) + " " + s.time + " " + s.title + " 칸을 넣음"); }
     else if (op.op === "update_slot") { const f = slotRef(op.slot); if (!f) continue; if (op.time) f.s.time = op.time; if (op.title) f.s.title = String(op.title); let d = f.d;
       if (op.date && op.date !== f.d.date) { const nd = p.days.find(x => x.date === op.date); if (nd) { f.d.slots.splice(f.d.slots.indexOf(f.s), 1); nd.slots.push(f.s); d = nd; } } sortSlots(d); ch.push(dayLabel(d.date) + " " + f.s.title + " 칸을 고침"); }
-    else if (op.op === "remove_slot") { const f = slotRef(op.slot); if (!f) continue; f.d.slots.splice(f.d.slots.indexOf(f.s), 1); ch.push(dayLabel(f.d.date) + " " + f.s.title + " 칸을 지움"); }
+    else if (op.op === "remove_slot") { const f = slotRef(op.slot); if (!f) continue; dropSlot(p, f.s); ch.push(dayLabel(f.d.date) + " " + f.s.title + " 칸을 지움"); }
     else if (op.op === "add_option") { const f = slotRef(op.slot); if (!f || !op.option || !op.option.name) continue; const o = { id: nid(p, "o"), closed: [], foods: [], unv: true }; optFields(o, op.option); optsOf(p, f.s).push(o); ch.push(f.s.title + "에 " + o.name + " 옵션을 넣음. 확인 필요"); }
     else if (op.op === "update_option") { const f = findOpt(p, op.option); if (!f) continue; optFields(f.o, op.fields || {}); ch.push(f.o.name + " 옵션을 고침"); }
     else if (op.op === "remove_option") { const f = findOpt(p, op.option); if (!f) continue; f.s.opts.splice(f.s.opts.indexOf(f.o), 1); ch.push(f.s.title + "에서 " + f.o.name + " 옵션을 뺌"); }
-    else if (op.op === "pick_option") { const f = slotRef(op.slot); if (!f) continue; f.s.pick = op.option; ch.push(f.s.title + "에서 옵션을 고름"); }
+    else if (op.op === "pick_option") { const f = slotRef(op.slot); if (!f || !optsOf(p, f.s).some(o => o.id === op.option)) continue; f.s.pick = op.option; ch.push(f.s.title + "에서 옵션을 고름"); }
     else if (op.op === "set_stay") { const d = p.days.find(x => x.date === op.date); if (!d || !op.name) continue; d.stay = { name: String(op.name), local: op.local || "", lat: typeof op.lat === "number" ? op.lat : null, lng: typeof op.lng === "number" ? op.lng : null }; ch.push(dayLabel(d.date) + " 숙소를 " + d.stay.name + "로 바꿈"); }
-    else if (op.op === "add_taste" && op.text) { if (!p.tastes.includes(op.text)) { p.tastes.push(String(op.text)); ch.push("여행 취향에 " + op.text + "를 넣음"); } }
-    else if (op.op === "add_todo" && op.text) { p.todo.push({ text: String(op.text), done: false }); ch.push("남은 결정에 " + op.text + "를 넣음"); }
-    else if (op.op === "add_note" && op.title) { p.notes.push({ title: String(op.title), text: String(op.text || "") }); ch.push("장소 참고에 " + op.title + "를 넣음"); }
+    else if (op.op === "set_move") { const d = p.days.find(x => x.date === op.date); if (!d) continue; d.move = String(op.text || ""); ch.push(dayLabel(d.date) + " 옮기는 방법을 고침"); }
+    else if (op.op === "add_day") { const i = p.days.findIndex(x => x.date === op.after); if (i < 0) continue; insertDay(p, i); ch.push(dayLabel(op.after) + " 뒤에 하루를 넣음"); }
+    else if (op.op === "remove_day") { const i = p.days.findIndex(x => x.date === op.date); if (i < 0) continue; deleteDay(p, i); ch.push(dayLabel(op.date) + " 하루를 지움"); }
+    else if (op.op === "set_premise" && op.fields) { const f = op.fields, was = [p.start, p.end]; for (const k of ["name", "dest", "home"]) if (typeof f[k] === "string" && (k !== "name" || f[k])) p[k] = f[k]; if (typeof f.limit === "number") p.limit = f.limit;
+      const isD = x => /^\d{4}-\d{2}-\d{2}$/.test(x || ""), st = isD(f.start) ? f.start : p.start, en = isD(f.end) ? f.end : p.end; if (st && en && st <= en && (st !== was[0] || en !== was[1])) { p.start = st; p.end = en; rebuildDays(p); } ch.push("여행 전제를 고침"); }
+    else if (["add_item", "update_item", "remove_item"].includes(op.op) && ["must", "tastes", "todo"].includes(op.list)) { const L0 = p[op.list], td = op.list === "todo", nm = LISTS[op.list], tx = x => td ? x.text : x;
+      if (op.op === "add_item") { if (!op.text || L0.some(x => tx(x) === op.text)) continue; L0.push(td ? { text: String(op.text), done: false } : String(op.text)); ch.push(nm + "에 넣음. " + op.text); }
+      else { const i = L0.findIndex(x => tx(x) === op.old); if (i < 0) continue; if (op.op === "remove_item") { L0.splice(i, 1); ch.push(nm + "에서 지움. " + op.old); } else { if (td) { if (op.text) L0[i].text = String(op.text); if (typeof op.done === "boolean") L0[i].done = op.done; } else if (op.text) L0[i] = String(op.text); ch.push(nm + "을 고침. " + (op.text || op.old)); } } }
+    else if (op.op === "set_note" && op.title) { const n = p.notes.find(x => x.title === op.title); if (n) n.text = String(op.text || ""); else p.notes.push({ title: String(op.title), text: String(op.text || "") }); ch.push("장소 참고를 적음. " + op.title); }
+    else if (op.op === "remove_note") { const i = p.notes.findIndex(x => x.title === op.title); if (i < 0) continue; p.notes.splice(i, 1); ch.push("장소 참고를 지움. " + op.title); }
+    else if (op.op === "remove_budget") { const i = p.budget.findIndex(x => x.label === op.label); if (i < 0) continue; p.budget.splice(i, 1); ch.push("예산 항목을 지움. " + op.label); }
+    else if (op.op === "set_constraint" && CON[op.type]) { if (op.type === "custom" && !op.text) continue; let c = p.cons.find(x => x.type === op.type && (op.type !== "custom" || x.text === op.text)); if (!c) { c = { id: nid(p, "c"), type: op.type, on: true, value: CON[op.type].def, text: op.type === "custom" ? String(op.text) : undefined }; p.cons.push(c); }
+      if (op.value != null && okVal(op.type, op.value)) c.value = op.type === "walk" ? Number(op.value) : op.value; if (typeof op.on === "boolean") c.on = op.on; ch.push("제약을 정함. " + (c.text || CON[c.type].name)); }
+    else if (op.op === "remove_constraint") { const i = p.cons.findIndex(x => x.type === op.type && (op.type !== "custom" || x.text === op.text)); if (i < 0) continue; ch.push("제약을 지움. " + (p.cons[i].text || CON[p.cons[i].type].name)); p.cons.splice(i, 1); }
     else if (op.op === "set_budget" && op.label) { const b = p.budget.find(x => x.label === op.label); if (b) b.amt = Number(op.amt) || 0; else p.budget.push({ label: String(op.label), amt: Number(op.amt) || 0 }); ch.push("예산 " + op.label + "를 " + won(op.amt) + "으로 적음"); }
-    else if (op.op === "suggest_constraint" && CON[op.type]) { const s = { type: op.type, value: op.type === "walk" ? Number(op.value) || 15 : op.value || CON[op.type].def, text: op.text ? String(op.text) : undefined, reason: String(op.reason || "") };
+    else if (op.op === "suggest_constraint" && CON[op.type]) { const s = { type: op.type, value: okVal(op.type, op.value) ? (op.type === "walk" ? Number(op.value) : op.value) : CON[op.type].def, text: op.text ? String(op.text) : undefined, reason: String(op.reason || "") };
       if (op.type === "custom" && !s.text) continue; if (op.type !== "custom" && p.cons.some(c => c.type === op.type)) continue; p.sugs.push(s); ch.push("제약 추천을 하나 넣음. 점검 탭에서 정하세요"); }
   } catch (e) {} }
   return ch;
 }
 async function sendChat(text) {
   const p = plan(); text = (text || "").trim(); if (!text || S.busy) return;
-  if (LLM.kind === "none") { llmSettings(); return; }
-  S.chat.push({ role: "user", text }); S.busy = true; render();
+  if (!await llmReady(() => sendChat(text))) { $("#chatIn").value = text; return; }
+  S.chat.push({ role: "user", text }); S.busy = true; render(); const cid = S.chat;
   const hist = S.chat.slice(-9, -1).map(m => (m.role === "user" ? "사용자: " : "너: ") + m.text).join("\n");
   const d = p.days[Math.max(0, S.day)];
   const prompt = RULES + "\n\n지금 보고 있는 날짜: " + (d ? d.date : "없음") + "\n\n여행 계획:\n" + JSON.stringify(brief(p)) + (hist ? "\n\n앞선 대화:\n" + hist : "") + "\n\n사용자: " + text;
   try {
     const r = await ask(prompt, $("#chatWeb").checked && !$("#webWrap").hidden); const j = parseJson(r.text || "");
-    const before = clone(p), ch = j ? applyOps(p, j.ops) : [];
+    const q = S.plans.find(x => x.id === p.id); if (!q || cid !== S.chat) { S.busy = false; render(); return; } const before = clone(q), ch = j ? applyOps(q, j.ops) : [];
     S.chat.push({ role: "assistant", text: j && typeof j.reply === "string" ? j.reply : (r.text || "답을 받지 못했어요"), changes: ch, sources: r.sources, undo: ch.length > 0 });
-    if (ch.length) { S.undo = { at: S.chat.length - 1, id: p.id, plan: before }; persist(p); }
-  } catch (e) { S.chat.push({ role: "assistant", text: e && e.code === "rate_limited" ? "지금은 요청이 많아요. 잠시 뒤에 다시 보내 주세요." : e && e.code === "not_granted" ? "이 화면에서는 Claude에게 물을 수 없어요." : "답을 받지 못했어요. " + (e && e.message ? e.message : "") }); }
+    if (ch.length) { S.undo = { at: S.chat.length - 1, id: p.id, plan: before }; persist(q); }
+  } catch (e) { if (e && e.code === "cancel") { const m = S.chat.pop(); $("#chatIn").value = m ? m.text : ""; } else S.chat.push({ role: "assistant", text: llmError(e), fix: true }); }
   S.busy = false; render();
 }
 async function llmRecommend(p) {
-  if (LLM.kind === "none") { llmSettings(); return; } toast("LLM이 제약을 찾고 있어요");
+  if (!await llmReady(() => llmRecommend(plan()))) return; if (LLM.kind !== "copy") toast("LLM이 제약을 찾고 있어요");
   try { const r = await ask(RULES + "\n\n여행 계획:\n" + JSON.stringify(brief(p)) + "\n\n사용자: 내 여행 취향과 계획을 보고 여행 제약으로 넣을 만한 조건을 suggest_constraint로 세 개까지 추천해 줘. 이미 있는 제약은 빼 줘.", false);
-    const j = parseJson(r.text || ""); const ch = j ? applyOps(p, (j.ops || []).filter(o => o.op === "suggest_constraint")) : []; if (ch.length) changed(p); toast(ch.length ? "추천 " + ch.length + "개를 받았어요" : "새로 추천할 제약이 없대요"); }
-  catch (e) { toast("추천을 받지 못했어요"); }
+    const j = parseJson(r.text || ""); if (!j) { toast("답을 읽지 못했어요. 다시 해 보세요"); return; } p = S.plans.find(x => x.id === p.id); if (!p) return; const ch = j ? applyOps(p, (j.ops || []).filter(o => o.op === "suggest_constraint")) : []; if (ch.length) changed(p); toast(ch.length ? "추천 " + ch.length + "개를 받았어요" : "새로 추천할 제약이 없대요"); }
+  catch (e) { if (!e || e.code !== "cancel") toast(llmError(e)); }
 }
 async function llmCheck(p) {
-  const cs = p.cons.filter(c => c.on && c.type === "custom"); if (!cs.length) { toast("글로 적은 제약이 없어요"); return; } if (LLM.kind === "none") { llmSettings(); return; } toast("LLM이 점검하고 있어요");
+  const cs = p.cons.filter(c => c.on && c.type === "custom"); if (!cs.length) { toast("글로 적은 제약이 없어요"); return; } if (!await llmReady(() => llmCheck(plan()))) return; if (LLM.kind !== "copy") toast("LLM이 점검하고 있어요");
   try { const r = await ask("아래 여행 계획이 글로 적은 제약에 어긋나는 자리를 찾아라. 답은 JSON 객체 하나로만 쓴다. 모양은 {\"issues\":[{\"date\":\"YYYY-MM-DD\",\"slot\":\"일정 칸 id\",\"msg\":\"어긋나는 이유를 한 문장으로\"}]} 이다. 없으면 빈 배열이다.\n\n글로 적은 제약:\n" + cs.map(c => "- " + c.text).join("\n") + "\n\n여행 계획:\n" + JSON.stringify(brief(p)), false);
-    const j = parseJson(r.text || ""); p.aiIssues = (j && Array.isArray(j.issues) ? j.issues : []).slice(0, 20).filter(i => i && i.msg).map(i => ({ date: p.days.some(d => d.date === i.date) ? i.date : null, slot: findSlot(p, i.slot) ? i.slot : null, msg: String(i.msg) }));
+    const j = parseJson(r.text || ""); if (!j) { toast("답을 읽지 못했어요. 다시 해 보세요"); return; } p = S.plans.find(x => x.id === p.id); if (!p) return; p.aiIssues = (j && Array.isArray(j.issues) ? j.issues : []).slice(0, 20).filter(i => i && i.msg).map(i => ({ date: p.days.some(d => d.date === i.date) ? i.date : null, slot: findSlot(p, i.slot) ? i.slot : null, msg: String(i.msg) }));
     changed(p); toast(p.aiIssues.length ? p.aiIssues.length + "곳이 걸렸어요" : "걸린 자리가 없대요"); }
-  catch (e) { toast("점검하지 못했어요"); }
+  catch (e) { if (!e || e.code !== "cancel") toast(llmError(e)); }
 }
 
 // ───────── 누르기
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-act]"); if (!b) return; const p = plan(), a = b.dataset.act, d = p.days[Math.max(0, S.day)];
-  if (a === "menu") menu();
-  else if (a === "day") { S.day = Number(b.dataset.i); S.focus = null; S.addMode = false; render(); $("#main").scrollTop = 0; }
+  const b = e.target.closest("[data-act]"); if (!b) return; const p = plan(), a = b.dataset.act;
+  if (a === "menu") return menu(); if (a === "undo-all") return undoAll(); if (a === "plan-new") return newPlan(); if (a === "plan-import") return importPlan();
+  if (a === "plan-example") { S.plans = clone(SEED).map(normalize); S.cur = S.plans[0].id; S.day = 0; S.past = []; S.gone.clear(); resnap(); saveLocal(); location.hash = "schedule"; route(); return; }
+  if (!p) return; const d = p.days[Math.max(0, S.day)];
+  if (a === "day") { S.day = Number(b.dataset.i); S.focus = null; S.addMode = false; S.addFor = null; render(); $("#main").scrollTop = 0; }
   else if (a === "opt-open") { const key = b.dataset.slot + "/" + b.dataset.opt, f = findOpt(p, b.dataset.opt); S.openOpt = key; if (f && hasPos(f.o)) focusOn(b.dataset.slot, b.dataset.opt); else { S.focus = null; render(); } }
   else if (a === "slot-focus") { const f = findSlot(p, b.dataset.slot); if (f && optsOf(p, f.s).some(hasPos)) focusOn(f.s.id, null); else toast("이 일정 칸에는 위치가 없어요"); }
   else if (a === "map-all") { S.focus = null; render(); }
   else if (a === "pin-move") { const f = findOpt(p, b.dataset.opt); if (!marks[b.dataset.opt] && f) { S.focus = { slot: f.s.id, opt: f.o.id }; render(); } const m = marks[b.dataset.opt]; if (m) { MAP.closePopup(); if (S.sheet === "high") setSheet("mid"); m.dragging.enable(); toast("핀을 끌어서 옮기고 손을 떼세요"); } }
   else if (a === "map-add-opt") { MAP.closePopup(); addOptAt(p, b.dataset.pos); }
-  else if (a === "add-mode") { S.addMode = true; if (S.sheet === "high") S.sheet = "mid"; MAP && MAP.closePopup(); render(); }
-  else if (a === "add-cancel") { S.addMode = false; render(); }
+  else if (a === "add-mode") { S.addMode = true; S.addFor = null; if (S.sheet === "high") S.sheet = "mid"; MAP && MAP.closePopup(); render(); }
+  else if (a === "add-cancel") { S.addMode = false; S.addFor = null; render(); }
+  else if (a === "pin-set") { const f = findOpt(p, b.dataset.opt); S.addMode = true; S.addFor = { opt: f.o.id, name: f.o.name }; S.focus = null; if (S.sheet === "high") S.sheet = "mid"; render(); }
+  else if (a === "add-here-for") { const f = S.addFor && findOpt(p, S.addFor.opt), ll = parsePos(crossPos()); S.addMode = false; S.addFor = null; if (f && ll) { f.o.lat = ll[0]; f.o.lng = ll[1]; S.focus = null; changed(p, f.o.name + " 위치를 정했어요"); } else render(); }
+  else if (a === "opt-del") { const f = findOpt(p, b.dataset.opt); if (!f) return; if (MAP) MAP.closePopup(); dropOpt(p, f.s, f.o); changed(p, f.o.name + " 옵션을 지웠어요"); }
+  else if (a === "slot-del") { const f = findSlot(p, b.dataset.slot); if (!f) return; dropSlot(p, f.s); S.focus = null; changed(p, f.s.title + " 칸을 지웠어요"); }
+  else if (a === "unpick") { const f = findSlot(p, b.dataset.slot); delete f.s.pick; changed(p, "고르기를 취소했어요"); }
+  else if (a === "day-edit") editDay(p, S.day);
+  else if (a === "day-add") { insertDay(p, Number(b.dataset.i)); S.day = Number(b.dataset.i) + 1; S.focus = null; changed(p, "하루를 넣었어요"); }
   else if (a === "add-here-opt") { const pos = crossPos(); S.addMode = false; render(); addOptAt(p, pos); }
   else if (a === "add-here-stay") { const pos = crossPos(); S.addMode = false; render(); editStay(p, p.days[S.day], pos); }
   else if (a === "map-set-stay") { MAP.closePopup(); editStay(p, p.days[S.day], b.dataset.pos); }
@@ -989,11 +1190,12 @@ document.addEventListener("click", e => {
   else if (a === "pick") { const f = findSlot(p, b.dataset.slot); f.s.pick = b.dataset.opt; S.openOpt = null; if (S.focus) S.focus = { slot: f.s.id, opt: b.dataset.opt }; changed(p); }
   else if (a === "verify") { const f = findOpt(p, b.dataset.opt); delete f.o.unv; changed(p); }
   else if (a === "stay-edit") editStay(p, d);
-  else if (a === "goto") { if (b.dataset.date) { S.day = p.days.findIndex(x => x.date === b.dataset.date); location.hash = "schedule"; S.tab = "schedule"; S.sheet = "mid"; S.focus = b.dataset.slot && findSlot(p, b.dataset.slot) && optsOf(p, findSlot(p, b.dataset.slot).s).some(hasPos) ? { slot: b.dataset.slot, opt: null } : null; render(); const el = document.getElementById("slot-" + b.dataset.slot); if (el) { el.scrollIntoView({ block: "center" }); flash(el); } } else { location.hash = "plan"; } }
-  else if (a === "con-del") { p.cons = p.cons.filter(c => c.id !== b.dataset.id); changed(p); }
-  else if (a === "con-add") openSheet("제약 넣기", [{ k: "type", label: "종류", type: "select", v: "custom", opts: Object.entries(CON).filter(([k]) => k === "custom" || !p.cons.some(c => c.type === k)).map(([k, c]) => [k, c.name]) },
-    { k: "text", label: "글로 적는 제약이면 조건을 적어요. LLM이 확인해요", v: "", ph: "하루에 큰 일은 하나만 넣는다" }],
-    o => { if (o.type === "custom" && !o.text) { toast("조건을 적어 주세요"); return false; } p.cons.push({ id: nid(p, "c"), type: o.type, on: true, value: CON[o.type].def, text: o.type === "custom" ? o.text : undefined }); changed(p); });
+  else if (a === "goto") { if (b.dataset.date) { S.day = p.days.findIndex(x => x.date === b.dataset.date); S.addMode = false; S.addFor = null; location.hash = "schedule"; S.tab = "schedule"; S.sheet = "mid"; S.focus = b.dataset.slot && findSlot(p, b.dataset.slot) && optsOf(p, findSlot(p, b.dataset.slot).s).some(hasPos) ? { slot: b.dataset.slot, opt: null } : null; render(); const el = document.getElementById("slot-" + b.dataset.slot); if (el) { el.scrollIntoView({ block: "center" }); flash(el); } } else { location.hash = "plan"; } }
+  else if (a === "con-del") { const c = p.cons.find(x => x.id === b.dataset.id); p.cons = p.cons.filter(x => x !== c); if (!p.cons.some(x => x.type === "custom")) p.aiIssues = []; changed(p, "제약을 지웠어요"); }
+  else if (a === "con-add") editCon(p, null);
+  else if (a === "con-edit") editCon(p, p.cons.find(x => x.id === b.dataset.id));
+  else if (a === "ai-clear") { p.aiIssues = []; changed(p, "LLM 점검 결과를 지웠어요"); }
+  else if (a === "skip-clear") { p.skip = []; changed(p); }
   else if (a === "rec-yes" || a === "rec-no") { const r = recommend(p)[Number(b.dataset.i)]; if (!r) return;
     if (r.llm) p.sugs = p.sugs.filter(s => !(s.type === r.type && s.text === r.text && s.reason === r.reason)); else if (a === "rec-no") p.skip.push(r.type);
     if (a === "rec-yes") p.cons.push({ id: nid(p, "c"), type: r.type, on: true, value: r.value, text: r.text }); changed(p); }
@@ -1001,34 +1203,44 @@ document.addEventListener("click", e => {
   else if (a === "con-llm") llmCheck(p);
   else if (a === "chat-send") { const t = $("#chatIn"); const v = t.value; t.value = ""; sendChat(v); }
   else if (a === "quick") sendChat(b.textContent);
-  else if (a === "undo") { const u = S.undo; if (!u) return; const i = S.plans.findIndex(x => x.id === u.id); if (i >= 0) { S.plans[i] = u.plan; S.undo = null; S.chat.push({ role: "assistant", text: "고친 내용을 되돌렸어요." }); changed(S.plans[i]); } }
+  else if (a === "undo") { const u = S.undo; if (!u) return; const i = S.plans.findIndex(x => x.id === u.id); if (i >= 0) { u.plan.rev = 0; delete u.plan.example; S.plans[i] = u.plan; S.undo = null; S.chat.push({ role: "assistant", text: "고친 내용을 되돌렸어요." }); changed(S.plans[i]); } }
+  else if (a === "chat-clear") { S.chat = []; S.undo = null; S.busy = false; render(); }
   else if (a === "llm-set") llmSettings();
   else if (a === "premise-edit") editPremise(p, false);
-  else if (a === "li-add") { const k = b.dataset.k; openSheet({ must: "꼭 가려는 장소나 꼭 할 일", tastes: "여행 취향", todo: "남은 결정" }[k] + " 넣기", [{ k: "t", label: "한 줄로 적어요", v: "" }], o => { if (!o.t) return false; p[k].push(k === "todo" ? { text: o.t, done: false } : o.t); changed(p); }); }
-  else if (a === "li-del") { p[b.dataset.k].splice(Number(b.dataset.i), 1); changed(p); }
-  else if (a === "bud-edit") { const i = Number(b.dataset.i), it = p.budget[i]; openSheet(it ? "예산 항목 고치기" : "예산 항목 넣기", [{ k: "label", label: "항목", v: it ? it.label : "" }, { k: "amt", label: "두 사람 금액. 원", type: "number", v: it ? it.amt : "", step: 10000 }],
-    o => { if (!o.label) return false; if (it) Object.assign(it, { label: o.label, amt: o.amt || 0 }); else p.budget.push({ label: o.label, amt: o.amt || 0 }); changed(p); }, it ? [{ label: "지우기", cls: "bad", run: () => { p.budget.splice(i, 1); changed(p); } }] : []); }
-  else if (a === "note-edit") { const i = Number(b.dataset.i), it = p.notes[i]; openSheet(it ? "장소 참고 고치기" : "장소 참고 넣기", [{ k: "title", label: "장소", v: it ? it.title : "" }, { k: "text", label: "요일 순으로 한 줄씩 적어요", type: "textarea", rows: 7, v: it ? it.text : "" }],
-    o => { if (!o.title) return false; if (it) Object.assign(it, o); else p.notes.push(o); changed(p); }, it ? [{ label: "지우기", cls: "bad", run: () => { p.notes.splice(i, 1); changed(p); } }] : []); }
-  else if (a === "open-plan") { S.cur = b.dataset.id; S.day = 0; location.hash = "schedule"; S.tab = "schedule"; render(); }
+  else if (a === "li-edit") editItem(p, b.dataset.k, Number(b.dataset.i));
+  else if (a === "li-del") { p[b.dataset.k].splice(Number(b.dataset.i), 1); changed(p, LISTS[b.dataset.k] + "에서 지웠어요"); }
+  else if (a === "bud-edit") editBudget(p, Number(b.dataset.i));
+  else if (a === "bud-del") { const x = p.budget.splice(Number(b.dataset.i), 1)[0]; changed(p, x.label + " 항목을 지웠어요"); }
+  else if (a === "note-edit") editNote(p, Number(b.dataset.i));
+  else if (a === "note-del") { const x = p.notes.splice(Number(b.dataset.i), 1)[0]; changed(p, x.title + " 참고를 지웠어요"); }
+  else if (a === "open-plan") { if (S.cur !== b.dataset.id) { S.chat = []; S.busy = false; S.undo = null; } S.cur = b.dataset.id; S.day = 0; S.focus = null; S.addMode = false; location.hash = "schedule"; S.tab = "schedule"; render(); }
 });
 document.addEventListener("change", e => {
   const t = e.target, p = plan();
-  if (t.id === "planSel") { S.cur = t.value; S.focus = null; S.day = Math.min(S.day, plan().days.length - 1); S.chat = []; S.undo = null; saveLocal(); render(); }
+  if (t.id === "planSel") { S.cur = t.value; S.focus = null; S.day = Math.min(Math.max(0, S.day), plan().days.length - 1); S.chat = []; S.busy = false; S.undo = null; S.addMode = false; S.addFor = null; saveLocal(); render(); }
   else if (t.dataset.conon) { const c = p.cons.find(x => x.id === t.dataset.conon); c.on = t.checked; changed(p); }
-  else if (t.dataset.con) { const c = p.cons.find(x => x.id === t.dataset.con); if (t.value !== "") { c.value = t.type === "number" ? Number(t.value) : t.value; changed(p); } }
   else if (t.dataset.todo) { p.todo[Number(t.dataset.todo)].done = t.checked; changed(p); }
 });
 $("#chatIn").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#chatSend").click(); } });
+document.addEventListener("keydown", e => {
+  const t = e.target, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== "checkbox", open = $("#sheet").classList.contains("on");
+  if (e.key === "Escape") { if (open) askClose(); else if (S.addMode) { S.addMode = false; S.addFor = null; render(); } else if (MAP) MAP.closePopup(); return; }
+  if (open && e.key === "Tab") { const all = [...$("#sheetForm").querySelectorAll("button,input,select,textarea,a[href],summary")].filter(x => !x.disabled && x.offsetParent); if (!all.length) return;
+    const i = all.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === all.length - 1 || i < 0) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); } return; }
+  if (open || typing) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redoAll() : undoAll(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redoAll(); return; }
+  if (t.closest && t.closest(".daybar") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { const p = plan(), n = S.day + (e.key === "ArrowRight" ? 1 : -1); if (n < -1 || n >= p.days.length) return; e.preventDefault(); S.day = n; S.focus = null; render(); const c = $(".dc.on"); if (c) c.focus(); }
+});
 const TABS = ["schedule", "check", "chat", "plan", "compare"];
-function route() { const h = location.hash.slice(1); S.tab = TABS.includes(h) ? h : "schedule"; render(); }
+function route() { const h = location.hash.slice(1); S.tab = TABS.includes(h) ? h : "schedule"; if (S.tab !== "schedule") { S.addMode = false; S.addFor = null; } render(); }
 addEventListener("hashchange", route);
 
 // ───────── 시작
 function start(data) {
   if (!loadLocal()) S.plans = clone(SEED).map(normalize);
   if (data && data.cur && S.plans.some(p => p.id === data.cur)) { S.cur = data.cur; S.day = data.day | 0; if (TABS.includes(data.tab) && !location.hash) S.tab = data.tab; }
-  if (!S.plans.some(p => p.id === S.cur)) S.cur = S.plans[0].id;
+  if (S.plans.length && !S.plans.some(p => p.id === S.cur)) S.cur = S.plans[0].id; resnap();
   const h = location.hash.slice(1); if (TABS.includes(h)) S.tab = h;
   render(); connectDb();
 }
