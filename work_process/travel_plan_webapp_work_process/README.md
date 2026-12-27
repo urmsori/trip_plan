@@ -9,10 +9,11 @@
 
 ## 순서
 
-1. Premise
-2. Constraint
-3. Frame
-4. Day
-5. Review
-6. Comparison
-7. Trip
+1. Connection
+2. Premise
+3. Constraint
+4. Frame
+5. Day
+6. Review
+7. Comparison
+8. Trip
