@@ -75,8 +75,9 @@ th{font-weight:500;font-size:13px;color:var(--muted)}
 #map{position:absolute;inset:0;z-index:0}
 .leaflet-container{font-family:var(--body);background-color:var(--wash);background-image:radial-gradient(var(--line) 1.2px,transparent 1.2px);background-size:20px 20px}
 .leaflet-top{top:72px}
-.pin{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:600 13px/1 var(--num);background:var(--c);color:#fff;border:2.5px solid #fff;box-shadow:0 2px 7px rgba(20,30,50,.3)}
+.pin{min-width:28px;width:max-content;height:28px;padding:0 6px;border-radius:14px;white-space:nowrap;transform:translateX(calc(14px - 50%));display:grid;place-items:center;font:600 13px/1 var(--num);background:var(--c);color:#fff;border:2.5px solid #fff;box-shadow:0 2px 7px rgba(20,30,50,.3)}
 .pin.opt{background:#fff;color:var(--c);border:2px dashed var(--c);box-shadow:none}
+.pin.dim{opacity:.28}.pin.focus{outline:3px solid color-mix(in srgb,var(--c) 35%,transparent);outline-offset:2px}
 .pin.home{border-radius:10px;background:#1F2430;color:#fff;font-family:var(--body);font-size:12px}
 .daybar{position:absolute;left:0;right:0;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:8px 16px;scrollbar-width:none}
 .daybar::-webkit-scrollbar{display:none}
@@ -116,11 +117,21 @@ ol.stops{list-style:none;margin:0;padding:0}
 .hd h3{margin:0;font-size:16.5px;font-weight:700;letter-spacing:-.03em;flex:1;min-width:0}
 .stop.flash .hd{background:color-mix(in srgb,var(--c) 22%,transparent)}
 .same{font-size:13px;color:var(--muted)}
-ul.opts{list-style:none;margin:4px 0 0;padding:0}
-.op{display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 8px;padding:7px 10px;margin:0 -10px;border-radius:12px}
+ul.opts{list-style:none;margin:6px 0 0;padding:0}
+.grp{margin-top:6px;border-left:3px solid color-mix(in srgb,var(--c) 30%,transparent);padding-left:12px}
+.grp .cap{font-size:12.5px;color:var(--muted)}
+.mapall{position:absolute;right:12px;top:74px;z-index:5;box-shadow:0 1px 5px rgba(20,30,50,.16)}
+.leaflet-popup-content-wrapper{background:var(--bg);color:var(--ink);border-radius:16px;box-shadow:0 6px 24px rgba(20,30,50,.22)}
+.leaflet-popup-tip{background:var(--bg)}
+.leaflet-popup-content{margin:12px 14px;font:400 14px/1.5 var(--body);min-width:190px}
+.pop b{font-size:15px}.pop .sub{color:var(--muted);font-size:13px}
+.pop .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pop a.btn{text-decoration:none;color:inherit}
+.op{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;padding:7px 10px;margin:0 -10px;border-radius:12px}
+.op.focus{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c) 55%,transparent)}
 .op.on{background:color-mix(in srgb,var(--c) 9%,var(--bg))}
-.pk{width:20px;height:20px;margin-top:2px;border-radius:50%;border:2px dashed var(--muted);background:none;padding:0}
-.op.on .pk{border:6px solid var(--c);background:#fff}
+.ob{min-width:26px;height:24px;margin-top:1px;padding:0 6px;border-radius:12px;display:grid;place-items:center;font:600 12px/1 var(--num);border:2px dashed var(--c);color:var(--c);background:var(--bg)}
+.op.on .ob{border:2px solid var(--c);background:var(--c);color:#fff}
 .op .head{display:block;width:100%;text-align:left;border:0;background:none;padding:0}
 .op .lab{font:500 12px var(--num);color:var(--muted);margin-right:6px}
 .op .nm{font-weight:600}
@@ -404,7 +415,7 @@ function walkMin(a, b) { // 직선거리에 1.3을 곱하고 분당 75m로 어�
 function toast(t) { const el = $("#toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = "none", 2600); }
 
 // ───────── 상태
-const S = { plans: [], cur: null, day: 0, tab: "schedule", chat: [], undo: null, busy: false, sheet: "mid", openOpt: null };
+const S = { plans: [], cur: null, day: 0, tab: "schedule", chat: [], undo: null, busy: false, sheet: "mid", openOpt: null, focus: null };
 const LS = "tripplan.v1";
 const plan = () => S.plans.find(p => p.id === S.cur) || S.plans[0];
 const nid = (p, k) => k + (p.seq = (p.seq || 0) + 1);
@@ -566,27 +577,29 @@ function vSchedule(p, iss) {
     const d = p.days[S.day];
     const stops = d.slots.map((s, si) => {
       const os = optsOf(p, s), eff = effOf(p, s), sm = s.same ? findSlot(p, s.same) : null, sIss = iss.filter(x => x.slot === s.id && !x.opt), placed = os.some(hasPos);
+      const tag = oi => os.length > 1 ? (si + 1) + "-" + (oi + 1) : String(si + 1);
       const opts = os.map((o, oi) => {
-        const oIss = iss.filter(x => x.slot === s.id && x.opt === o.id), on = eff === o, open = on || S.openOpt === s.id + "/" + o.id;
+        const oIss = iss.filter(x => x.slot === s.id && x.opt === o.id), on = eff === o, key = s.id + "/" + o.id, open = on || S.openOpt === key;
         const hours = (o.open || o.close) ? `<span class="chip">${o.open ? esc(o.open) + "부터" : ""}${o.open && o.close ? " " : ""}${o.close ? esc(o.close) + "까지" : ""}</span>` : "";
         const closed = o.closed && o.closed.length ? `<span class="chip">${o.closed.map(x => WD[x]).join(" ")} 쉼</span>` : "";
         const by = o.by === "transit" ? `<span class="chip">대중교통</span>` : o.by === "taxi" ? `<span class="chip">택시</span>` : "";
         const g = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((o.local || o.name) + " " + (p.dest || ""));
-        return `<li class="op${on ? " on" : ""}" data-opt="${esc(o.id)}">
-          <button class="pk" data-act="pick" data-slot="${esc(s.id)}" data-opt="${esc(o.id)}" aria-pressed="${on}" aria-label="${esc(o.name)} 고르기"></button>
-          <div><button class="head" data-act="opt-open" data-key="${esc(s.id + "/" + o.id)}" aria-expanded="${open}">${os.length > 1 ? `<span class="lab">옵션 ${oi + 1}</span>` : ""}<span class="nm">${esc(o.name)}</span>${o.local ? `<span class="loc">${esc(o.local)}</span>` : ""}
-            ${!open && (o.reserve || o.unv || oIss.length) ? ` <span class="chip ${oIss.some(x => x.sev === "충돌") ? "bad" : o.unv && !o.reserve && !oIss.some(x => x.sev === "제약") ? "note" : "warn"}">${oIss.some(x => x.sev === "충돌") ? "충돌" : o.reserve ? "예약해야 함" : oIss.some(x => x.sev === "제약") ? "제약" : "확인 필요"}</span>` : ""}</button>
+        const flag = oIss.some(x => x.sev === "충돌") ? ["bad", "충돌"] : o.reserve ? ["warn", "예약해야 함"] : oIss.some(x => x.sev === "제약") ? ["warn", "제약"] : o.unv ? ["note", "확인 필요"] : null;
+        return `<li class="op${on ? " on" : ""}${S.focus && S.focus.opt === o.id && S.focus.slot === s.id ? " focus" : ""}" data-opt="${esc(o.id)}">
+          <span class="ob" aria-hidden="true">${hasPos(o) ? tag(oi) : ""}</span>
+          <div><button class="head" data-act="opt-open" data-slot="${esc(s.id)}" data-opt="${esc(o.id)}" aria-expanded="${open}"><span class="nm">${esc(o.name)}</span>${o.local ? `<span class="loc">${esc(o.local)}</span>` : ""}
+            ${on && os.length > 1 ? ` <span class="chip" style="color:var(--c);font-weight:600">${s.pick === o.id ? "고름" : "지금 가는 곳"}</span>` : ""}${!open && flag ? ` <span class="chip ${flag[0]}">${flag[1]}</span>` : ""}</button>
           ${open ? `${o.menu ? `<div class="menu">${esc(o.menu)}</div>` : ""}${o.note ? `<div class="menu sub">${esc(o.note)}</div>` : ""}${issHtml(oIss)}
           <div class="row">${o.reserve ? `<span class="chip warn">예약해야 함</span>` : ""}${o.crowd ? `<span class="chip warn">사람 많음</span>` : ""}${hours}${closed}${by}</div>
-          <div class="row"><a class="small" href="${esc(g)}" target="_blank" rel="noopener">구글 지도</a>
-            ${hasPos(o) ? `<button class="linkbtn" data-act="show" data-opt="${esc(o.id)}">지도에서 보기</button>` : ""}
+          <div class="row">${!on || (os.length > 1 && s.pick !== o.id) ? `<button class="btn sm pri" data-act="pick" data-slot="${esc(s.id)}" data-opt="${esc(o.id)}">이걸로 고르기</button>` : ""}
+            <a class="small" href="${esc(g)}" target="_blank" rel="noopener">구글 지도</a>
             ${o.unv ? `<button class="linkbtn" data-act="verify" data-opt="${esc(o.id)}">확인함</button>` : ""}
             <button class="linkbtn" data-act="opt-edit" data-opt="${esc(o.id)}">고치기</button></div>` : ""}</div></li>`; }).join("");
       return `<li class="stop" id="slot-${esc(s.id)}"><div class="mk${placed ? "" : " dot"}">${placed ? si + 1 : ""}</div><div>
-        <div class="hd"><span class="tm">${esc(s.time || "")}</span><h3>${esc(s.title)}</h3><button class="linkbtn" data-act="slot-edit" data-slot="${esc(s.id)}">고치기</button></div>
+        <div class="hd"><span class="tm">${esc(s.time || "")}</span><h3><button class="head" style="border:0;background:none;padding:0;font:inherit;text-align:left" data-act="slot-focus" data-slot="${esc(s.id)}">${esc(s.title)}</button></h3><button class="linkbtn" data-act="slot-edit" data-slot="${esc(s.id)}">고치기</button></div>
         ${sm ? `<div class="same">${esc(dayLabel(sm.d.date))} ${esc(sm.s.title)}과 동일</div>` : ""}${issHtml(sIss)}
-        <ul class="opts">${opts}</ul>
-        ${s.same ? "" : `<div class="row" style="margin-top:4px"><button class="linkbtn" data-act="opt-add" data-slot="${esc(s.id)}">옵션 넣기</button></div>`}</div></li>`; }).join("");
+        <div class="${os.length > 1 ? "grp" : ""}">${os.length > 1 ? `<div class="cap">${esc(s.title)} 옵션 ${os.length}곳 가운데 한 곳만 가요</div>` : ""}<ul class="opts">${opts}</ul>
+        ${s.same ? "" : `<div class="row" style="margin-top:4px"><button class="linkbtn" data-act="opt-add" data-slot="${esc(s.id)}">옵션 넣기</button></div>`}</div></div></li>`; }).join("");
     const pts = routePts(p, d);
     const dir = pts.length > 1 ? "https://www.google.com/maps/dir/?api=1&origin=" + pts[0].lat + "," + pts[0].lng + "&destination=" + pts[pts.length - 1].lat + "," + pts[pts.length - 1].lng +
       (pts.length > 2 ? "&waypoints=" + pts.slice(1, -1).slice(0, 9).map(q => q.lat + "," + q.lng).join("%7C") : "") + "&travelmode=walking" : "";
@@ -597,7 +610,7 @@ function vSchedule(p, iss) {
       <p class="foot">${exFoot}<span id="mapNote"></span></p>`;
   }
   el.style.setProperty("--c", S.day < 0 ? "#1F2430" : dayColor(S.day));
-  el.innerHTML = `<div id="mapSlot"></div><div class="daybar">${chips}</div>
+  el.innerHTML = `<div id="mapSlot"></div><div class="daybar">${chips}</div>${S.focus && S.day >= 0 ? `<button class="btn sm mapall" data-act="map-all">하루 전체 보기</button>` : ""}
     <div class="sheet s-${S.sheet}" id="daySheet"><button class="grab" id="grab" aria-label="일정 목록 높이 바꾸기"><i></i></button><div class="sheetbody" id="sheetBody">${body}</div></div>`;
   $("#sheetBody").scrollTop = keep;
   const on = el.querySelector(".dc.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" });
@@ -683,7 +696,7 @@ function vCompare() {
 }
 
 // ───────── 지도
-let MAP = null, mapEl = null, layer = null, tiles = null, tileOk = false, tileBad = 0, bounds = []; const marks = {};
+let MAP = null, mapEl = null, layer = null, tiles = null, tileOk = false, tileBad = 0, bounds = [], fbounds = []; const marks = {};
 function routePts(p, d) { const pts = []; if (hasPos(d.stay)) pts.push(d.stay); for (const s of d.slots) { const e = effOf(p, s); if (hasPos(e)) { const l = pts[pts.length - 1]; if (!l || l.lat !== e.lat || l.lng !== e.lng) pts.push(e); } } return pts; }
 function mapDetach() {}
 function mapAttach(p) {
@@ -696,26 +709,41 @@ function mapAttach(p) {
     tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" });
     tiles.on("tileload", () => { tileOk = true; mapNote(); }); tiles.on("tileerror", () => { tileBad++; mapNote(); }); tiles.addTo(MAP);
     layer = L.layerGroup().addTo(MAP);
+    MAP.on("click", e => { const q = plan(); if (S.day < 0 || !q.days[S.day]) return; const ll = e.latlng.lat.toFixed(5) + ", " + e.latlng.lng.toFixed(5);
+      L.popup({ closeButton: false, autoPanPaddingTopLeft: [16, 84], autoPanPaddingBottomRight: [16, popPad()] }).setLatLng(e.latlng).setContent(`<div class="pop"><b>이 위치에</b><div class="btns"><button class="btn sm pri" data-act="map-add-opt" data-pos="${ll}">옵션 넣기</button><button class="btn sm" data-act="map-set-stay" data-pos="${ll}">숙소로 정하기</button></div></div>`).openOn(MAP); });
   }
-  layer.clearLayers(); for (const k in marks) delete marks[k]; bounds = [];
+  MAP.closePopup(); layer.clearLayers(); for (const k in marks) delete marks[k]; bounds = []; fbounds = [];
   const icon = (cls, txt, c) => L.divIcon({ className: "", html: `<div class="pin ${cls}" style="--c:${c}">${esc(txt)}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
   const drawDay = (d, di, full) => { const c = dayColor(di);
-    const pts = routePts(p, d); if (pts.length > 1) L.polyline(pts.map(q => [q.lat, q.lng]), { color: c, weight: full ? 5 : 3, opacity: full ? .9 : .7, lineCap: "round", lineJoin: "round" }).addTo(layer);
-    d.slots.forEach((s, si) => { const eff = effOf(p, s); optsOf(p, s).forEach(o => { if (!hasPos(o) || (!full && eff !== o)) return; bounds.push([o.lat, o.lng]);
-      const m = L.marker([o.lat, o.lng], { icon: icon(eff === o ? "" : "opt", full ? si + 1 : dateOf(d.date).getDate(), c), zIndexOffset: eff === o ? 500 : 0, title: o.name }).addTo(layer);
-      m.on("click", () => { if (!full) { S.day = di; render(); return; } if (S.sheet === "low") setSheet("mid"); const el = document.getElementById("slot-" + s.id); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); flash(el); } });
-      m.bindTooltip((full ? (s.time || "") + " " : dayLabel(d.date) + " ") + o.name, { direction: "top", offset: [0, -14] }); if (full) marks[o.id] = m; }); });
-    if (hasPos(d.stay) && (full || !di || d.stay.name !== p.days[di - 1].stay.name)) { bounds.push([d.stay.lat, d.stay.lng]); L.marker([d.stay.lat, d.stay.lng], { icon: icon("home", "숙", c), zIndexOffset: 800, title: d.stay.name }).bindTooltip("숙소 " + d.stay.name, { direction: "top", offset: [0, -14] }).addTo(layer); } };
+    const pts = routePts(p, d); if (pts.length > 1) L.polyline(pts.map(q => [q.lat, q.lng]), { color: c, weight: full ? 5 : 3, opacity: full ? (S.focus ? .35 : .9) : .7, lineCap: "round", lineJoin: "round", interactive: false }).addTo(layer);
+    d.slots.forEach((s, si) => { const eff = effOf(p, s), os = optsOf(p, s); os.forEach((o, oi) => { if (!hasPos(o) || (!full && eff !== o)) return; bounds.push([o.lat, o.lng]);
+      const inF = full && S.focus && S.focus.slot === s.id, isF = inF && (!S.focus.opt || S.focus.opt === o.id); if (isF) fbounds.push([o.lat, o.lng]);
+      const txt = full ? (os.length > 1 ? (si + 1) + "-" + (oi + 1) : si + 1) : dateOf(d.date).getDate();
+      const m = L.marker([o.lat, o.lng], { icon: icon((eff === o ? "" : "opt") + (full && S.focus && !inF ? " dim" : "") + (isF ? " focus" : ""), txt, c), zIndexOffset: (eff === o ? 500 : 0) + (inF ? 1000 : 0), title: o.name }).addTo(layer);
+      if (!full) { m.on("click", () => { S.day = di; S.focus = null; render(); }); m.bindTooltip(dayLabel(d.date) + " " + o.name, { direction: "top", offset: [0, -14] }); return; }
+      const g = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((o.local || o.name) + " " + (p.dest || ""));
+      m.bindPopup(`<div class="pop"><div class="sub">${esc(s.time || "")} ${esc(s.title)}${os.length > 1 ? " 옵션 " + (oi + 1) : ""}</div><b>${esc(o.name)}</b>${o.local ? `<div class="sub">${esc(o.local)}</div>` : ""}${o.menu ? `<div style="white-space:pre-line">${esc(o.menu)}</div>` : ""}
+        <div class="btns">${eff !== o || (os.length > 1 && s.pick !== o.id) ? `<button class="btn sm pri" data-act="pick" data-slot="${esc(s.id)}" data-opt="${esc(o.id)}">이걸로 고르기</button>` : ""}<a class="btn sm" href="${esc(g)}" target="_blank" rel="noopener">구글 지도</a>
+        <button class="btn sm" data-act="opt-edit" data-opt="${esc(o.id)}">고치기</button><button class="btn sm" data-act="pin-move" data-opt="${esc(o.id)}">핀 옮기기</button></div></div>`, { closeButton: false, offset: [0, -8], autoPanPaddingTopLeft: [16, 84], autoPanPaddingBottomRight: [16, popPad()] });
+      m.on("click", () => { if (S.sheet === "high") setSheet("mid"); const el = document.getElementById("slot-" + s.id); if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); flash(el); } });
+      m.on("dragend", () => { const ll = m.getLatLng(); o.lat = Number(ll.lat.toFixed(5)); o.lng = Number(ll.lng.toFixed(5)); toast(o.name + " 위치를 옮겼어요"); changed(p); });
+      if (isF && inF) m.bindTooltip(o.name, { permanent: true, direction: "right", offset: [18, 0] });
+      marks[o.id] = m; }); });
+    if (hasPos(d.stay) && (full || !di || d.stay.name !== p.days[di - 1].stay.name)) { bounds.push([d.stay.lat, d.stay.lng]); L.marker([d.stay.lat, d.stay.lng], { icon: icon("home" + (full && S.focus ? " dim" : ""), "숙", c), zIndexOffset: 800, title: d.stay.name }).bindTooltip("숙소 " + d.stay.name, { direction: "top", offset: [0, -14] }).addTo(layer); } };
   if (S.day < 0) p.days.forEach((d, i) => drawDay(d, i, false)); else if (p.days[S.day]) drawDay(p.days[S.day], S.day, true);
   setTimeout(mapFit, 0);
 }
-function mapFit() { // 일정 목록이 가린 만큼 비우고 핀을 모두 보이게 한다
+function mapFit() { // 일정 목록이 가린 만큼 비우고 핀이 보이게 한다. 고른 자리가 있으면 그 자리로 간다
   if (!MAP || !mapEl || !mapEl.isConnected) return; MAP.invalidateSize(); mapNote();
   const sh = $("#daySheet"), wide = matchMedia("(min-width:900px)").matches, h = mapEl.clientHeight;
-  const pb = wide || !sh ? 30 : Math.min(sh.offsetHeight, h * .62) + 16;
-  if (bounds.length) MAP.fitBounds(bounds, { paddingTopLeft: [wide ? 470 : 30, 76], paddingBottomRight: [30, pb], maxZoom: 16 }); else MAP.setView([20, 0], 2);
+  const pb = wide || !sh ? 30 : Math.min(sh.offsetHeight, h * .62) + 16, b = fbounds.length ? fbounds : bounds;
+  if (b.length) MAP.fitBounds(b, { paddingTopLeft: [wide ? 480 : 40, 84], paddingBottomRight: [wide ? 60 : 90, pb], maxZoom: fbounds.length ? 17 : 16, animate: true }); else MAP.setView([20, 0], 2);
 }
-function mapNote() { const n = $("#mapNote"); if (!n) return; n.textContent = (!tileOk && tileBad ? "이 화면에서는 거리 지도를 불러올 수 없어 핀과 동선만 보여요. " : "") + (S.day < 0 ? "색은 날짜, 숫자는 날짜예요." : "번호는 일정 칸 순서이고, 점선 핀은 고르지 않은 옵션이에요."); }
+function focusOn(slot, opt) { // 목록에서 누른 자리로 지도가 간다
+  S.focus = { slot, opt: opt || null }; if (S.sheet === "high" && !matchMedia("(min-width:900px)").matches) S.sheet = "mid"; render();
+}
+function popPad() { const sh = $("#daySheet"); return matchMedia("(min-width:900px)").matches || !sh ? 20 : Math.min(sh.offsetHeight, (mapEl ? mapEl.clientHeight : 600) * .62) + 12; }
+function mapNote() { const n = $("#mapNote"); if (!n) return; n.textContent = (!tileOk && tileBad ? "이 화면에서는 거리 지도를 불러올 수 없어 핀과 동선만 보여요. " : "") + (S.day < 0 ? "색은 날짜, 숫자는 날짜예요." : "핀 번호는 목록 번호와 같아요. 2-1과 2-2는 2번 일정 칸의 옵션이고, 점선은 가지 않는 옵션이에요. 지도를 누르면 그 위치에 옵션이나 숙소를 넣을 수 있어요."); }
 function flash(el) { el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 900); }
 
 // ───────── 입력 시트
@@ -758,7 +786,7 @@ function editSlot(p, d, s) {
     const nd = p.days.find(x => x.date === o.date) || d; nd.slots.push(s); sortSlots(nd); S.day = p.days.indexOf(nd); changed(p);
   }, isNew ? [] : [{ label: "이 칸 지우기", cls: "bad", run: () => { d.slots.splice(d.slots.indexOf(s), 1); for (const dd of p.days) for (const ss of dd.slots) if (ss.same === s.id) delete ss.same; changed(p); } }]);
 }
-function editOpt(p, s, o) {
+function editOpt(p, s, o, pos) {
   const isNew = !o, os = s.opts, i = o ? os.indexOf(o) : -1;
   openSheet(isNew ? "옵션 넣기" : "옵션 고치기", [
     { k: "name", label: "이름", v: o ? o.name : "" }, { k: "local", label: "현지 철자. 검색할 때 써요", v: o ? o.local : "" },
@@ -768,7 +796,7 @@ function editOpt(p, s, o) {
     { k: "by", label: "가는 방법", type: "select", v: o ? o.by || "walk" : "walk", opts: [["walk", "걷기"], ["transit", "대중교통"], ["taxi", "택시"]] },
     { k: "reserve", label: "예약해야 함", type: "check", v: o ? o.reserve : false }, { k: "crowd", label: "사람이 많음", type: "check", v: o ? o.crowd : false },
     { k: "foods", label: "먹는 음식. 쉼표로 나눠 적으면 겹치는지 확인해요", v: o ? (o.foods || []).join(", ") : "" },
-    { k: "pos", label: "위치. 구글 지도에서 복사한 위도, 경도", v: o && hasPos(o) ? o.lat + ", " + o.lng : "", ph: "47.4870, 19.0586" },
+    { k: "pos", label: "위치. 구글 지도에서 복사한 위도, 경도", v: o && hasPos(o) ? o.lat + ", " + o.lng : (pos || ""), ph: "47.4870, 19.0586" },
   ], v => { if (!v.name) { toast("이름을 적어 주세요"); return false; }
     const m = v.pos.match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/); if (v.pos && !m) { toast("위치는 위도, 경도 숫자 두 개로 적어 주세요"); return false; }
     if (isNew) { o = { id: nid(p, "o") }; os.push(o); }
@@ -793,9 +821,9 @@ function editPremise(p, isNew) {
   ], o => { if (!o.name) { toast("계획 이름을 적어 주세요"); return false; } if (o.start && o.end && o.end < o.start) { toast("끝내는 날짜가 시작하는 날짜보다 일러요"); return false; }
     Object.assign(p, o); rebuildDays(p); if (isNew) { S.plans.push(p); S.cur = p.id; S.day = 0; } changed(p); });
 }
-function editStay(p, d) {
+function editStay(p, d, pos) {
   openSheet(dayLabel(d.date) + " 숙소", [{ k: "name", label: "숙소 이름", v: d.stay.name }, { k: "local", label: "현지 철자", v: d.stay.local },
-    { k: "pos", label: "위치. 위도, 경도", v: hasPos(d.stay) ? d.stay.lat + ", " + d.stay.lng : "" }, { k: "move", label: "숙소를 옮기는 날이면 옮기는 방법", v: d.move, ph: "택시로 이동" },
+    { k: "pos", label: "위치. 위도, 경도", v: pos || (hasPos(d.stay) ? d.stay.lat + ", " + d.stay.lng : "") }, { k: "move", label: "숙소를 옮기는 날이면 옮기는 방법", v: d.move, ph: "택시로 이동" },
     { k: "after", label: "뒤 날짜에도 같은 숙소로 넣기", type: "check", v: false }],
     o => { const m = o.pos.match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/); const st = { name: o.name, local: o.local, lat: m ? Number(m[1]) : null, lng: m ? Number(m[2]) : null };
       d.stay = st; d.move = o.move; if (o.after) for (const x of p.days.slice(p.days.indexOf(d) + 1)) x.stay = { ...st }; changed(p); });
@@ -922,17 +950,23 @@ async function llmCheck(p) {
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b) return; const p = plan(), a = b.dataset.act, d = p.days[Math.max(0, S.day)];
   if (a === "menu") menu();
-  else if (a === "day") { S.day = Number(b.dataset.i); render(); $("#main").scrollTop = 0; }
-  else if (a === "opt-open") { S.openOpt = S.openOpt === b.dataset.key ? null : b.dataset.key; render(); }
+  else if (a === "day") { S.day = Number(b.dataset.i); S.focus = null; render(); $("#main").scrollTop = 0; }
+  else if (a === "opt-open") { const key = b.dataset.slot + "/" + b.dataset.opt, f = findOpt(p, b.dataset.opt); S.openOpt = key; if (f && hasPos(f.o)) focusOn(b.dataset.slot, b.dataset.opt); else { S.focus = null; render(); } }
+  else if (a === "slot-focus") { const f = findSlot(p, b.dataset.slot); if (f && optsOf(p, f.s).some(hasPos)) focusOn(f.s.id, null); else toast("이 일정 칸에는 위치가 없어요"); }
+  else if (a === "map-all") { S.focus = null; render(); }
+  else if (a === "pin-move") { const m = marks[b.dataset.opt]; if (m) { MAP.closePopup(); m.dragging.enable(); toast("핀을 끌어서 옮기고 손을 떼세요"); } }
+  else if (a === "map-add-opt") { MAP.closePopup(); const pos = b.dataset.pos, dd = p.days[S.day]; const own = dd.slots.filter(x => !x.same);
+    openSheet("이 위치를 어느 일정 칸에 넣을까요", [{ k: "slot", label: "일정 칸", type: "select", v: S.focus ? S.focus.slot : (own[0] ? own[0].id : "new"), opts: [...own.map(x => [x.id, (x.time || "") + " " + x.title]), ["new", "새 일정 칸 만들기"]] }],
+      o => { if (o.slot === "new") { setTimeout(() => editSlot(p, dd, null)); toast("일정 칸을 만든 뒤 지도를 다시 눌러 옵션을 넣으세요"); return; } const f = findSlot(p, o.slot); setTimeout(() => editOpt(p, f.s, null, pos)); }); }
+  else if (a === "map-set-stay") { MAP.closePopup(); editStay(p, p.days[S.day], b.dataset.pos); }
   else if (a === "slot-add") editSlot(p, d, null);
   else if (a === "slot-edit") { const f = findSlot(p, b.dataset.slot); editSlot(p, f.d, f.s); }
   else if (a === "opt-add") editOpt(p, findSlot(p, b.dataset.slot).s, null);
   else if (a === "opt-edit") { const f = findOpt(p, b.dataset.opt); editOpt(p, f.s, f.o); }
-  else if (a === "pick") { const f = findSlot(p, b.dataset.slot); f.s.pick = b.dataset.opt; changed(p); }
+  else if (a === "pick") { const f = findSlot(p, b.dataset.slot); f.s.pick = b.dataset.opt; S.openOpt = null; if (S.focus) S.focus = { slot: f.s.id, opt: b.dataset.opt }; changed(p); }
   else if (a === "verify") { const f = findOpt(p, b.dataset.opt); delete f.o.unv; changed(p); }
-  else if (a === "show") { const mm = marks[b.dataset.opt]; if (MAP && mm) { if (S.sheet === "high") setSheet("mid"); const ll = mm.getLatLng(); bounds = [[ll.lat, ll.lng]]; setTimeout(() => { mapFit(); mm.openTooltip(); }, 260); } }
   else if (a === "stay-edit") editStay(p, d);
-  else if (a === "goto") { if (b.dataset.date) { S.day = p.days.findIndex(x => x.date === b.dataset.date); location.hash = "schedule"; S.tab = "schedule"; S.sheet = "high"; render(); const el = document.getElementById("slot-" + b.dataset.slot); if (el) { el.scrollIntoView({ block: "center" }); flash(el); } } else { location.hash = "plan"; } }
+  else if (a === "goto") { if (b.dataset.date) { S.day = p.days.findIndex(x => x.date === b.dataset.date); location.hash = "schedule"; S.tab = "schedule"; S.sheet = "mid"; S.focus = b.dataset.slot && findSlot(p, b.dataset.slot) && optsOf(p, findSlot(p, b.dataset.slot).s).some(hasPos) ? { slot: b.dataset.slot, opt: null } : null; render(); const el = document.getElementById("slot-" + b.dataset.slot); if (el) { el.scrollIntoView({ block: "center" }); flash(el); } } else { location.hash = "plan"; } }
   else if (a === "con-del") { p.cons = p.cons.filter(c => c.id !== b.dataset.id); changed(p); }
   else if (a === "con-add") openSheet("제약 넣기", [{ k: "type", label: "종류", type: "select", v: "custom", opts: Object.entries(CON).filter(([k]) => k === "custom" || !p.cons.some(c => c.type === k)).map(([k, c]) => [k, c.name]) },
     { k: "text", label: "글로 적는 제약이면 조건을 적어요. LLM이 확인해요", v: "", ph: "하루에 큰 일은 하나만 넣는다" }],
@@ -957,7 +991,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target, p = plan();
-  if (t.id === "planSel") { S.cur = t.value; S.day = Math.min(S.day, plan().days.length - 1); S.chat = []; S.undo = null; saveLocal(); render(); }
+  if (t.id === "planSel") { S.cur = t.value; S.focus = null; S.day = Math.min(S.day, plan().days.length - 1); S.chat = []; S.undo = null; saveLocal(); render(); }
   else if (t.dataset.conon) { const c = p.cons.find(x => x.id === t.dataset.conon); c.on = t.checked; changed(p); }
   else if (t.dataset.con) { const c = p.cons.find(x => x.id === t.dataset.con); if (t.value !== "") { c.value = t.type === "number" ? Number(t.value) : t.value; changed(p); } }
   else if (t.dataset.todo) { p.todo[Number(t.dataset.todo)].done = t.checked; changed(p); }
