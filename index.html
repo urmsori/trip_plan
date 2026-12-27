@@ -114,6 +114,11 @@ ol.stops{list-style:none;margin:0;padding:0}
 .stop{display:grid;grid-template-columns:30px minmax(0,1fr);gap:0 12px;position:relative;padding-bottom:20px}
 .stop::before{content:"";position:absolute;left:14px;top:30px;bottom:2px;width:2px;border-radius:1px;background:color-mix(in srgb,var(--c) 28%,transparent)}
 .stop:last-child::before{display:none}
+.leg{display:grid;grid-template-columns:30px minmax(0,1fr);gap:0 12px;margin:-14px 0 8px;list-style:none}
+.leg i{justify-self:center;width:2px;background:color-mix(in srgb,var(--c) 28%,transparent)}
+.leg button{justify-self:start;border:0;background:none;text-align:left;font-size:13px;color:var(--muted);padding:9px 0;min-height:36px}
+.leg button span{display:block;color:var(--ink)}
+.leg button:hover{color:var(--ink);text-decoration:underline}
 .mk{width:30px;height:30px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font:600 14px/1 var(--num)}
 .mk.dot{background:none;position:relative}
 .mk.dot::after{content:"";width:10px;height:10px;border-radius:50%;border:2.5px solid var(--c)}
@@ -283,6 +288,7 @@ button.nextrow{color:var(--link)}
 .now{background:color-mix(in srgb,var(--c) 12%,var(--bg));border-radius:16px;padding:12px 14px;margin-bottom:16px}
 .now b{font-size:17px;letter-spacing:-.03em}
 .now summary{cursor:pointer;font-size:13.5px;margin-top:10px;color:var(--muted)}
+.locline{font-size:13.5px;color:var(--note);margin:-6px 0 14px}
 .wx{font-size:13.5px;color:var(--muted);margin:-8px 0 14px}
 .stop.past{opacity:.5}
 .cats{display:grid;grid-template-columns:auto 1fr auto;gap:5px 10px;align-items:center;font-size:13.5px;margin:12px 0}
@@ -503,20 +509,20 @@ function walkMin(a, b) { // 직선거리에 1.3을 곱하고 분당 75m로 어�
 function toast(t, undo) { const el = $("#toast"); el.textContent = t; if (undo) { const b = document.createElement("button"); b.dataset.act = "undo-all"; b.textContent = "되돌리기"; el.appendChild(b); } el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = "none", undo ? 6000 : 2800); }
 
 // ───────── 상태
-const S = { plans: [], cur: null, day: 0, tab: "schedule", chat: [], undo: null, busy: false, sheet: "mid", openOpt: null, focus: null, addMode: false, addFor: null, past: [], future: [], wiz: null, edit: false, filling: null, loading: false, gone: new Set(), dirty: new Set() };
+const S = { plans: [], cur: null, day: 0, tab: "schedule", chat: [], undo: null, busy: false, sheet: "mid", openOpt: null, focus: null, addMode: false, addFor: null, past: [], future: [], wiz: null, edit: false, filling: null, locating: false, loading: false, gone: new Set(), dirty: new Set() };
 const LS = "tripplan.v1";
 const plan = () => S.plans.find(p => p.id === S.cur) || S.plans[0];
 const nid = (p, k) => k + (p.seq = (p.seq || 0) + 1);
 
 function normalize(p) { // 저장된 모양을 지금 모양으로 맞춘다
   p.party = { a: 2, k: 0, s: 0, who: "", ...(p.party || {}) }; p.seq = p.seq || 0; p.must = p.must || []; p.tastes = p.tastes || []; p.cons = p.cons || []; p.sugs = p.sugs || [];
-  p.budget = p.budget || []; p.todo = p.todo || []; p.pack = p.pack || []; p.spend = p.spend || []; p.names = p.names || []; p.notes = p.notes || []; p.days = p.days || []; p.skip = p.skip || [];
+  p.budget = p.budget || []; p.todo = p.todo || []; p.pack = p.pack || []; p.spend = p.spend || []; p.names = p.names || []; p.notes = p.notes || []; p.days = p.days || []; p.skip = p.skip || []; const oldWalk = !p.mv; p.mv = 1; if (p.ways) { p.ways = waysIn(p.ways); if (!p.ways.length) delete p.ways; }
   const keys = {};
-  let slept = ""; for (const d of p.days) { d.slots = d.slots || []; const st = d.stay || {}, mv = d.move || ""; delete d.stay; delete d.move; // 예전에 따로 적던 숙소는 일정 칸으로 옮긴다
+  let slept = ""; for (const d of p.days) { d.slots = d.slots || []; if (d.ways) { d.ways = waysIn(d.ways); if (!d.ways.length) delete d.ways; } const st = d.stay || {}, mv = d.move || ""; delete d.stay; delete d.move; // 예전에 따로 적던 숙소는 일정 칸으로 옮긴다
     if (st.name && st.name !== slept) d.slots.push({ time: "", title: "묵는 곳", opts: [{ name: st.name, local: st.local || "", lat: st.lat ?? null, lng: st.lng ?? null, note: mv, by: mv ? "taxi" : "walk" }] }); else if (mv) d.slots.push({ time: "", title: mv, opts: [] });
     if (st.name) slept = st.name;
     for (const s of d.slots) { if (!s.id) s.id = nid(p, "s"); if (s.key) { keys[s.key] = s.id; delete s.key; } s.opts = s.opts || [];
-      for (const o of s.opts) { if (!o.id) o.id = nid(p, "o"); o.closed = o.closed || []; o.foods = o.foods || []; } } }
+      for (const o of s.opts) { if (!o.id) o.id = nid(p, "o"); o.closed = o.closed || []; o.foods = o.foods || []; if (oldWalk && o.by === "walk") o.by = ""; if (o.by) o.by = waysIn(o.by).join("+"); if (o.mins != null && !(Number.isFinite(o.mins) && o.mins > 0)) { delete o.mins; delete o.mf; } } } }
   for (const d of p.days) for (const s of d.slots) if (s.sameKey) { s.same = keys[s.sameKey]; delete s.sameKey; }
   for (const c of p.cons) if (!c.id) c.id = nid(p, "c");
   return p;
@@ -602,6 +608,7 @@ const CON = {
   start: { name: "하루 일정을 시작하는 가장 이른 시각", def: "10:00", kind: "time", kw: /10시|늦게|아침은/ },
   end: { name: "하루 일정을 시작하는 가장 늦은 시각", def: "20:00", kind: "time", kw: /일찍 (자|들어|쉬)|밤늦/ },
   walk: { name: "한 번에 걷는 시간의 한도", def: 15, kind: "num", unit: "분", kw: /걷/ },
+  ride: { name: "한 번에 이동하는 시간의 한도", def: 60, kind: "num", unit: "분", kw: /긴 차 이동|이동.{0,3}(짧|길)|오래 타/ },
   reserve: { name: "예약해야 하는 곳 피하기", def: "day", kind: "sel", sel: { day: "아침과 점심만", all: "하루 종일" }, kw: /예약/ },
   crowd: { name: "사람이 많은 곳 피하기", kw: /사람이 많|붐비|줄 서/ },
   food: { name: "이웃한 날에 같은 음식 피하기", kw: /겹치|같은 음식/ },
@@ -613,7 +620,7 @@ function check(p, consOverride) {
   const add = (sev, d, s, o, msg) => out.push({ sev, date: d ? d.date : null, slot: s ? s.id : null, opt: o ? o.id : null, msg });
   let prevFoods = new Map();
   for (const d of p.days) {
-    const w = wd(d.date); let last = null, lastT = -1, first = true; const foods = new Map();
+    const w = wd(d.date); let last = null, lastPT = null, lastT = -1, first = true; const foods = new Map();
     for (const s of d.slots) {
       const t = mins(s.time);
       if (t != null && t < lastT) add("충돌", d, s, null, "앞 일정 칸보다 시각이 이름");
@@ -630,7 +637,10 @@ function check(p, consOverride) {
         if (t != null && cl != null && cl > (op ?? 0) && t >= cl) add("충돌", d, s, o, o.name + " " + o.close + "에 닫음");
         if (o.unv) add("확인", d, s, o, o.name + " 확인 필요");
         const cw = get("walk"), from = last;
-        if (cw && from && hasPos(o) && (o.by || "walk") === "walk") { const m = walkMin(from, o); if (m > Number(cw.value)) add("제약", d, s, o, from.name + "에서 " + o.name + "까지 걸어서 약 " + m + "분"); }
+        if (from && hasPos(o) && (from.lat !== o.lat || from.lng !== o.lng)) { const l = legInfo(p, d, s, from, o), cm = get("ride");
+          if (cw && l.main === "walk" && l.min > Number(cw.value)) add("제약", d, s, o, from.name + "에서 " + o.name + "까지 걸어서 약 " + l.min + "분");
+          if (cm && l.min > Number(cm.value)) add("제약", d, s, o, from.name + "에서 " + o.name + "까지 " + legText(l));
+          if (o === eff && t != null && lastPT != null && t > lastPT && t - lastPT < l.min) add("충돌", d, s, o, from.name + "에서 " + legText(l) + " 걸리는데 " + minText(t - lastPT) + " 뒤에 시작함"); }
         const cr = get("reserve");
         if (cr && o.reserve && !o.booked && (cr.value === "all" || (t != null && t < 17 * 60))) add("제약", d, s, o, o.name + " 예약해야 함");
         if (get("crowd") && o.crowd) add("제약", d, s, o, o.name + " 사람이 많음");
@@ -641,7 +651,7 @@ function check(p, consOverride) {
           else if (prevFoods.has(f)) add("제약", d, s, eff, f + " 겹침. 전날 " + prevFoods.get(f));
         }
         for (const f of eff.foods || []) if (!foods.has(f)) foods.set(f, s.title);
-        if (hasPos(eff)) last = eff;
+        if (hasPos(eff)) { last = eff; lastPT = t; }
       }
     }
     prevFoods = foods;
@@ -704,14 +714,14 @@ function vSchedule(p, iss) {
       : `<p class="muted">날짜가 없어요. 여행 날짜를 넣으면 날짜별 일정표가 생겨요.</p><div class="addrow"><button class="btn pri" data-act="premise-edit">여행 날짜 넣기</button></div>`) + `<p class="foot">${exFoot}<span id="mapNote"></span></p>`;
   } else {
     const d = p.days[S.day];
-    const stops = d.slots.map((s, si) => {
+    const LG = dayLegs(p, d), stops = d.slots.map((s, si) => { const lg = LG.get(s.id);
       const os = optsOf(p, s), eff = effOf(p, s), sm = s.same ? findSlot(p, s.same) : null, sIss = iss.filter(x => x.slot === s.id && !x.opt), placed = os.some(hasPos);
       const tag = oi => os.length > 1 ? (si + 1) + "-" + (oi + 1) : String(si + 1);
       const opts = os.map((o, oi) => {
         const oIss = iss.filter(x => x.slot === s.id && x.opt === o.id), on = eff === o, key = s.id + "/" + o.id, more = !S.edit && S.openOpt === key, open = !S.edit && (on || more);
         const hours = (o.open || o.close) ? `<span class="chip">${o.open ? esc(o.open) + "부터" : ""}${o.open && o.close ? " " : ""}${o.close ? esc(o.close) + "까지" : ""}</span>` : "";
         const closed = o.closed && o.closed.length ? `<span class="chip">${o.closed.map(x => WD[x]).join(" ")} 쉼</span>` : "";
-        const by = o.by === "transit" ? `<span class="chip">대중교통</span>` : o.by === "taxi" ? `<span class="chip">택시</span>` : "";
+        const by = !on && lg && hasPos(o) ? `<button class="linkbtn" data-act="leg-edit" data-slot="${esc(s.id)}" data-opt="${esc(o.id)}">${esc(legText(legInfo(p, d, s, lg.last, o)))}</button>` : on && !(lg && lg.leg) && waysIn(o.by).length ? `<span class="chip">${esc(wayText(waysIn(o.by)))}</span>` : "";
         const g = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent((o.local || o.name) + " " + (p.dest || ""));
         const flag = oIss.some(x => x.sev === "충돌") ? ["bad", "충돌"] : o.reserve && !o.booked ? ["warn", "예약해야 함"] : oIss.some(x => x.sev === "제약") ? ["warn", "제약"] : o.unv ? ["note", "확인 필요"] : null;
         return `<li class="op${on ? " on" : ""}${S.focus && S.focus.opt === o.id && S.focus.slot === s.id ? " focus" : ""}" data-opt="${esc(o.id)}">
@@ -720,21 +730,21 @@ function vSchedule(p, iss) {
             ${on && os.length > 1 ? ` <span class="chip" style="color:var(--c);font-weight:600">${s.pick === o.id ? "고름" : "지금 가는 곳"}</span>` : ""}${!open && flag ? ` <span class="chip ${flag[0]}">${flag[1]}</span>` : ""}</button>
           ${open ? `${o.menu ? `<div class="menu">${esc(o.menu)}</div>` : ""}${o.note ? `<div class="menu sub">${esc(o.note)}</div>` : ""}${issHtml(oIss)}
           <div class="row">${o.booked ? `<span class="chip">예약함${o.bookNo ? " " + esc(o.bookNo) : ""}</span>` : o.reserve ? `<span class="chip warn">예약해야 함</span>` : ""}${o.crowd ? `<span class="chip warn">사람 많음</span>` : ""}${hours}${closed}${by}</div>
-          ${more ? `<div class="row">${!on ? `<button class="btn sm pri" data-act="pick" data-slot="${esc(s.id)}" data-opt="${esc(o.id)}">이걸로 고르기</button>` : ""}<a class="btn sm" style="text-decoration:none;color:inherit" href="${esc(g)}" target="_blank" rel="noopener">구글 지도</a>${o.unv ? `<button class="btn sm" data-act="verify" data-opt="${esc(o.id)}">확인함</button>` : ""}</div>` : ""}` : ""}</div></li>`; }).join("");
-      return `<li class="stop${s.st ? " past" : ""}" id="slot-${esc(s.id)}"><div class="mk${placed ? "" : " dot"}">${placed ? si + 1 : ""}</div><div>
+          ${more ? `<div class="row">${!on ? `<button class="btn sm pri" data-act="pick" data-slot="${esc(s.id)}" data-opt="${esc(o.id)}">이걸로 고르기</button>` : ""}<a class="btn sm" style="text-decoration:none;color:inherit" href="${esc(g)}" target="_blank" rel="noopener">구글 지도</a>${o.unv ? `<button class="btn sm" data-act="verify" data-opt="${esc(o.id)}">확인함</button>` : ""}${!hasPos(o) && !o.noloc && !s.fixed ? `<button class="btn sm" data-act="loc-one" data-opt="${esc(o.id)}"${S.locating ? " disabled" : ""}>AI에게 위치 묻기</button><button class="btn sm" data-act="pin-hand" data-opt="${esc(o.id)}">지도에서 정하기</button>` : ""}</div>` : ""}` : ""}</div></li>`; }).join("");
+      return (lg && lg.leg ? legHtml(s, eff, lg.leg) : "") + `<li class="stop${s.st ? " past" : ""}" id="slot-${esc(s.id)}"><div class="mk${placed ? "" : " dot"}">${placed ? si + 1 : ""}</div><div>
         <div class="hd"><span class="tm">${esc(s.time || "")}</span>${S.edit ? `<h3><button class="ed" data-act="slot-edit" data-slot="${esc(s.id)}">${esc(s.title)}</button></h3>` : `<h3><button class="head" style="border:0;background:none;padding:0;font:inherit;text-align:left" data-act="slot-focus" data-hold="slot-edit" data-slot="${esc(s.id)}">${esc(s.title)}</button></h3>`}</div>
         ${sm ? `<div class="same">${esc(dayLabel(sm.d.date))} ${esc(sm.s.title)}과 동일</div>` : ""}${s.st ? `<div class="same">${s.st === "done" ? "다녀옴" : "건너뜀"}</div>` : ""}${issHtml(sIss)}
         <div class="${os.length > 1 ? "grp" : ""}">${os.length > 1 ? `<div class="cap">${esc(s.title)} 옵션 ${os.length}곳 가운데 한 곳만 가요</div>` : ""}<ul class="opts">${opts}</ul>
         ${s.same || !S.edit ? "" : `<div class="row" style="margin-top:4px"><button class="linkbtn" data-act="opt-add" data-slot="${esc(s.id)}">옵션 넣기</button></div>`}</div></div></li>`; }).join("");
-    const pts = routePts(p, d);
+    const pts = routePts(p, d), LL = [...LG.values()].map(x => x.leg).filter(Boolean);
     const dir = pts.length > 1 ? "https://www.google.com/maps/dir/?api=1&origin=" + pts[0].lat + "," + pts[0].lng + "&destination=" + pts[pts.length - 1].lat + "," + pts[pts.length - 1].lng +
-      (pts.length > 2 ? "&waypoints=" + pts.slice(1, -1).slice(0, 9).map(q => q.lat + "," + q.lng).join("%7C") : "") + "&travelmode=walking" : "";
+      (pts.length > 2 ? "&waypoints=" + pts.slice(1, -1).slice(0, 9).map(q => q.lat + "," + q.lng).join("%7C") : "") + (gmode(LL) ? "&travelmode=" + gmode(LL) : "") : "";
     body = ex + `<div class="dayhd">${S.edit ? `<button class="ed in" data-act="day-edit"><b>${esc(md(d.date))} <span class="wk">${WD[wd(d.date)]}요일</span></b></button>`
         : `<b>${esc(md(d.date))} <span class="wk">${WD[wd(d.date)]}요일</span></b>`}</div>
-      ${S.edit ? "" : weather(p, d) + todayCard(p, d)}
+      ${locLine(Object.assign(noPos(p, d.date), { day: d.date }))}${S.edit ? "" : weather(p, d) + todayCard(p, d)}
       ${d.slots.length ? "" : `<p class="muted">아직 일정이 없어요.</p><div class="addrow" style="margin-bottom:12px"><button class="btn pri" data-act="day-fill"${S.filling ? " disabled" : ""}>${S.filling === d.date ? "짜고 있어요" : "이 날을 AI로 짜기"}</button>${S.edit ? "" : `<button class="btn" data-act="slot-add">직접 넣기</button>`}</div>`}
       <ol class="stops">${stops}</ol>
-      <div class="addrow">${S.edit ? `<button class="btn" data-act="slot-add">일정 칸 넣기</button>` : ""}${dir ? `<a class="btn" style="text-decoration:none;color:inherit" href="${esc(dir)}" target="_blank" rel="noopener">구글 지도에서 동선 열기</a>` : ""}</div>
+      <div class="addrow">${S.edit ? `<button class="btn" data-act="slot-add">일정 칸 넣기</button>` : ""}${dir ? `<a class="btn" style="text-decoration:none;color:inherit" href="${esc(dir)}" target="_blank" rel="noopener">구글 지도에서 동선 열기</a>` : ""}${S.edit ? `<button class="btn" data-act="day-ways">이 날의 이동 수단</button>` : ""}</div>${LL.length ? `<p class="muted small" id="moveSum">이 날 이동은 모두 약 ${minText(LL.reduce((a, l) => a + l.min, 0))}. ${wayText(Object.keys(MODE).filter(k => LL.some(l => l.by.includes(k))))}${d.ways ? ". 이 날만 따로 정함" : ""}</p>` : ""}
       <p class="foot">${exFoot}<span id="mapNote"></span></p>`;
   }
   el.style.setProperty("--c", S.day < 0 ? "#1F2430" : dayColor(S.day));
@@ -768,11 +778,12 @@ function vCheck(p, iss) {
     ${hard.length ? `<h2>일정 충돌</h2>` + hard.map(row).join("") : ""}
     ${soft.length ? `<h2>제약 위반</h2>` + soft.map(row).join("") : ""}${S.edit && (p.aiIssues || []).length ? `<div class="addrow"><button class="btn sm" data-act="ai-clear">AI 점검 결과 지우기</button></div>` : ""}${hard.length + soft.length ? "" : `<p>걸린 자리가 없어요.</p>`}
     ${unv.length ? `<h2>확인 필요</h2><p class="muted small">AI가 넣었거나 영업 여부가 불확실한 장소예요. 구글 지도로 확인한 뒤, 그 장소를 눌러 확인함을 누르세요.</p>` + unv.map(row).join("") : ""}
+    ${noPos(p).length ? `<h2>위치가 없는 곳</h2><p class="muted small">위치가 없으면 지도에 나오지 않고 이동 시간도 잴 수 없어요.</p>` + noPos(p).map(x => row({ date: x.d.date, slot: x.s.id, msg: x.o.name })).join("") + `<div class="addrow"><button class="btn sm pri" data-act="loc-all"${S.locating ? " disabled" : ""}>${S.locating ? "위치를 받고 있어요" : "모두 AI에게 다시 묻기"}</button></div>` : ""}
     <h2>여행 제약</h2>${cons || `<p class="muted">아직 없어요.</p>`}
     <div class="addrow">${S.edit || !p.cons.length ? `<button class="btn sm" data-act="con-add">제약 넣기</button>` : ""}${p.cons.some(c => c.on && c.type === "custom") ? `<button class="btn sm" data-act="con-llm">글로 적은 제약을 AI로 점검</button>` : ""}</div>
     ${recs ? `<h2>제약 추천</h2>` + recs : ""}
     <div class="addrow"><button class="btn sm" data-act="rec-llm">AI에게 제약 추천받기</button>${S.edit && p.skip.length ? `<button class="btn sm" data-act="skip-clear">넘긴 추천 다시 보기</button>` : ""}</div>
-    <p class="muted small">걷는 시간은 직선거리로 어림한 값이에요. 영업시간은 넣은 값으로만 확인해요.</p>`;
+    <p class="muted small">이동 시간은 직선거리와 수단마다의 빠르기로 어림한 값이에요. 길이 막히거나 갈아타면 더 걸려요. 영업시간은 넣은 값으로만 확인해요.</p>`;
 }
 
 function vChat(p) {
@@ -793,7 +804,7 @@ function vPlan(p) {
   const sec = (h, n, body, plus) => n || E ? `<h2>${h}</h2>${body}${plus}` : "";
   const li = (k, done) => E ? p[k].map((t, i) => `<button class="ed" data-act="li-edit" data-k="${k}" data-i="${i}">${esc(done ? t.text : t)}</button>`).join("")
     : `<ul class="plain">${p[k].map((t, i) => `<li data-hold="li-edit" data-k="${k}" data-i="${i}" class="${done && t.done ? "done" : ""}">${done ? `<input type="checkbox" id="todo-${i}" data-todo="${i}"${t.done ? " checked" : ""}><label for="todo-${i}" style="flex:1"><span>${esc(t.text)}</span></label>` : `<span>${esc(t)}</span>`}</li>`).join("")}</ul>`;
-  const kv = [["여행지", esc(p.dest)], ["기간", p.start ? esc(p.start + "부터 " + p.end + "까지") : ""], ["함께 가는 사람", esc(partyText(p))], ["여행 종류", KIND[kindOfTrip(p)].name + (p.abroad ? ". 해외" : "")], ["출발하는 곳", esc(p.home)], ["예산 한도", p.limit ? won(p.limit) : ""]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd class="num">${x[1]}</dd>`).join("");
+  const kv = [["여행지", esc(p.dest)], ["기간", p.start ? esc(p.start + "부터 " + p.end + "까지") : ""], ["함께 가는 사람", esc(partyText(p))], ["여행 종류", KIND[kindOfTrip(p)].name + (p.abroad ? ". 해외" : "")], ["이동 수단", wayText(waysOf(p))], ["출발하는 곳", esc(p.home)], ["예산 한도", p.limit ? won(p.limit) : ""]].filter(x => x[1]).map(x => `<dt>${x[0]}</dt><dd class="num">${x[1]}</dd>`).join("");
   const bud = p.budget.map((b, i) => { const l = esc(b.label) + (b.per ? ` <span class="small muted">한 사람에 ${won(b.amt)}</span>` : ""), v = won(amtOf(p, b)); return E ? `<button class="ed" data-act="bud-edit" data-i="${i}" style="display:flex;gap:10px"><span style="flex:1">${l}</span><span class="num">${v}</span></button>` : `<tr data-hold="bud-edit" data-i="${i}"><td>${l}</td><td class="num" style="text-align:right">${v}</td></tr>`; }).join("");
   $("#v-plan").innerHTML = exBanner(p) + `<h2>여행 전제</h2>${E ? `<button class="ed" data-act="premise-edit"><span class="kv" style="display:grid">${kv.replace(/<(\/?)d[td]/g, "<$1span")}</span></button>` : `<div class="card"><dl class="kv">${kv}</dl></div>`}`
     + sec("꼭 가려는 장소와 꼭 할 일", p.must.length, li("must"), add("li-edit", "넣기", "must")) + sec("여행 취향", p.tastes.length, li("tastes"), E ? `<div class="addrow"><button class="btn sm" data-act="li-edit" data-k="tastes" data-i="-1">넣기</button><button class="btn sm" data-act="qz-again">질문으로 다시 정하기</button></div>` : "") + (!E && !p.quiz ? `<div class="addrow"><button class="btn sm" data-act="qz-again">질문에 답해 취향 알려 주기</button></div>` : "")
@@ -840,7 +851,7 @@ function mapAttach(p) {
   MAP.closePopup(); layer.clearLayers(); for (const k in marks) delete marks[k]; bounds = []; fbounds = [];
   const icon = (cls, txt, c) => L.divIcon({ className: "", html: `<div class="pin ${cls}" style="--c:${c}">${esc(txt)}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
   const drawDay = (d, di, full) => { const c = dayColor(di);
-    const pts = routePts(p, d); if (pts.length > 1) L.polyline(pts.map(q => [q.lat, q.lng]), { color: c, weight: full ? 5 : 3, opacity: full ? (S.focus ? .35 : .9) : .7, lineCap: "round", lineJoin: "round", interactive: false }).addTo(layer);
+    for (const [sid, { leg }] of dayLegs(p, d)) { if (!leg) continue; const e = effOf(p, d.slots.find(x => x.id === sid)); L.polyline([[leg.from.lat, leg.from.lng], [e.lat, e.lng]], { color: c, weight: full ? 5 : 3, opacity: full ? (S.focus ? .35 : .9) : .7, dashArray: leg.main === "walk" ? "1 9" : null, lineCap: "round", interactive: false }).addTo(layer); }
     d.slots.forEach((s, si) => { const eff = effOf(p, s), os = optsOf(p, s); os.forEach((o, oi) => { if (!hasPos(o) || (!full && eff !== o)) return; bounds.push([o.lat, o.lng]);
       const inF = full && S.focus && S.focus.slot === s.id, isF = inF && (!S.focus.opt || S.focus.opt === o.id); if (isF) fbounds.push([o.lat, o.lng]);
       const txt = full ? (os.length > 1 ? (si + 1) + "-" + (oi + 1) : si + 1) : dateOf(d.date).getDate();
@@ -892,6 +903,7 @@ function openSheet(title, fields, onSave, extra, opt) {
     if (x.type === "html") return x.html;
     if (x.type === "check") return `<div class="f"><div class="cks"><label><input type="checkbox" id="${id}"${v ? " checked" : ""}> ${esc(x.label)}</label></div></div>`;
     if (x.type === "days") return `<div class="f"><label>${esc(x.label)}</label><div class="cks">${WD.map((w, i) => `<label><input type="checkbox" data-wd="${i}"${(v || []).includes(i) ? " checked" : ""}> ${w}</label>`).join("")}</div></div>`;
+    if (x.type === "multi") return `<div class="f" role="group" aria-label="${esc(x.label)}"><label>${esc(x.label)}</label><div class="cks">${x.opts.map(([k, t]) => `<label><input type="checkbox" data-m="${esc(x.k)}" value="${esc(k)}"${(v || []).includes(k) ? " checked" : ""}> ${esc(t)}</label>`).join("")}</div></div>`;
     if (x.type === "select") return `<div class="f"><label for="${id}">${esc(x.label)}</label><select id="${id}">${x.opts.map(([k, t]) => `<option value="${esc(k)}"${String(v) === String(k) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
     if (x.type === "textarea") return `<div class="f"><label for="${id}">${esc(x.label)}</label><textarea id="${id}" rows="${x.rows || 3}">${esc(v)}</textarea></div>`;
     return `<div class="f"><label for="${id}">${esc(x.label)}</label><input id="${id}" type="${x.type || "text"}" value="${esc(v)}"${x.step ? ` step="${x.step}"` : ""}${x.min != null ? ` min="${x.min}"` : ""}${x.ph ? ` placeholder="${esc(x.ph)}"` : ""} autocomplete="off"></div>`;
@@ -899,12 +911,13 @@ function openSheet(title, fields, onSave, extra, opt) {
     <button type="button" class="btn" data-x="close">닫기</button>${onSave ? `<button type="submit" class="btn pri">${esc(ox.save || "저장")}</button>` : ""}</div>`;
   sheetSave = onSave && (() => { const o = {}; for (const x of fields) { if (x.type === "info" || x.type === "html") continue; const el = document.getElementById("f-" + x.k);
       if (x.type === "days") o[x.k] = [...f.querySelectorAll("[data-wd]")].filter(c => c.checked).map(c => Number(c.dataset.wd));
+      else if (x.type === "multi") o[x.k] = [...f.querySelectorAll(`[data-m="${x.k}"]`)].filter(c => c.checked).map(c => c.value);
       else if (x.type === "check") o[x.k] = el.checked; else if (x.type === "number") o[x.k] = el.value === "" ? null : Number(el.value); else o[x.k] = el.value.trim(); }
     return onSave(o); });
   sheetClose = ox.onClose || null;
   f.onclick = e => { const b = e.target.closest("[data-x]"); if (!b) return; if (b.dataset.x === "close") return closeSheet(); const r = extra[Number(b.dataset.x)].run(); if (r !== false) closeSheet(true); };
   $("#sheet").classList.add("on"); f.scrollTop = 0; sheetWas = sheetState(); sheetAsked = false;
-  const first = f.querySelector("input:not([type=checkbox]),textarea,select") || f.querySelector("button"); if (first) first.focus();
+  const first = (fields.find(x => x.type !== "html") || {}).type === "multi" ? f.querySelector("[data-m]") : f.querySelector("input:not([type=checkbox]),textarea,select") || f.querySelector("button"); if (first) first.focus();
 }
 function closeSheet(done) { $("#sheet").classList.remove("on"); const c = sheetClose; sheetClose = null; if (c && done !== true) c();
   const el = sheetFrom && $("#app").querySelector(sheetFrom); if (el) el.focus({ preventScroll: true }); }
@@ -919,7 +932,7 @@ const ask0 = t => { toast(t); return false; };
 
 // ───────── 고치기에 쓰는 것
 const LISTS = { must: "꼭 가려는 장소와 꼭 할 일", tastes: "여행 취향", todo: "할 일", pack: "준비물" };
-const okVal = (type, v) => type === "start" || type === "end" ? /^\d{2}:\d{2}$/.test(v) : type === "walk" ? Number(v) > 0 : type === "reserve" ? v === "day" || v === "all" : false;
+const okVal = (type, v) => type === "start" || type === "end" ? /^\d{2}:\d{2}$/.test(v) : type === "walk" || type === "ride" ? Number(v) > 0 : type === "reserve" ? v === "day" || v === "all" : false;
 function parsePos(t) { // 위도와 경도, 또는 구글 지도 주소에서 위치를 읽는다
   t = String(t || ""); try { t = decodeURIComponent(t); } catch (e) {}
   const N = "(-?\\d+(?:\\.\\d+)?)", m = t.match(new RegExp("!3d" + N + "!4d" + N)) || t.match(new RegExp("[?&](?:q|query|ll|destination)=" + N + "\\s*,\\s*" + N)) || t.match(new RegExp("@" + N + "," + N)) || (/https?:/.test(t) ? null : t.match(new RegExp("^\\s*\\(?" + N + "\\s*[, ]\\s*" + N + "\\)?\\s*$")));
@@ -972,13 +985,13 @@ function editOpt(p, s, o, pos) {
     { k: "menu", label: "대표 메뉴나 할 일. 음식 이름으로 적어요", type: "textarea", rows: 2, v: o ? o.menu : "" }, { k: "note", label: "메모", v: o ? o.note : "" },
     { k: "open", label: "여는 시각", type: "time", v: o ? o.open : "" }, { k: "close", label: "닫는 시각. 자정이나 그 뒤면 비워 두세요", type: "time", v: o && o.close !== "24:00" ? o.close : "" },
     { k: "closed", label: "쉬는 요일", type: "days", v: o ? o.closed : [] },
-    { k: "by", label: "가는 방법", type: "select", v: o ? o.by || "walk" : "walk", opts: [["walk", "걷기"], ["transit", "대중교통"], ["taxi", "택시"]] },
+    { k: "by", label: "가는 방법. 섞어도 돼요. 모두 끄면 거리에 맞춰 골라요", type: "multi", v: o ? waysIn(o.by) : [], opts: Object.entries(MODE) },
     { k: "reserve", label: "예약해야 함", type: "check", v: o ? o.reserve : false }, { k: "crowd", label: "사람이 많음", type: "check", v: o ? o.crowd : false }, { k: "unv", label: "아직 확인하지 않은 곳", type: "check", v: o ? o.unv : false },
     { k: "foods", label: "먹는 음식. 쉼표로 나눠 적으면 겹치는지 확인해요", v: o ? (o.foods || []).join(", ") : "" },
     { k: "slot", label: "들어갈 일정 칸", type: "select", v: s.id, opts: slots },
   ], v => { if (!v.name) return ask0("이름을 적어 주세요"); const m = parsePos(v.pos); if (v.pos && !m) return ask0(POSBAD);
-    if (isNew) o = { id: nid(p, "o") }; const to = findSlot(p, v.slot).s;
-    Object.assign(o, { name: v.name, local: v.local, menu: v.menu, note: v.note, open: v.open, close: v.close || (o.close === "24:00" ? "24:00" : ""), closed: v.closed, by: v.by, reserve: v.reserve, crowd: v.crowd, foods: v.foods.split(",").map(x => x.trim()).filter(Boolean), lat: m ? m[0] : null, lng: m ? m[1] : null });
+    if (isNew) o = { id: nid(p, "o") }; if (o.by !== v.by.join("+")) { delete o.mins; delete o.mf; } const to = findSlot(p, v.slot).s;
+    Object.assign(o, { name: v.name, local: v.local, menu: v.menu, note: v.note, open: v.open, close: v.close || (o.close === "24:00" ? "24:00" : ""), closed: v.closed, by: v.by.join("+"), reserve: v.reserve, crowd: v.crowd, foods: v.foods.split(",").map(x => x.trim()).filter(Boolean), lat: m ? m[0] : null, lng: m ? m[1] : null });
     if (v.unv) o.unv = true; else delete o.unv;
     if (isNew) to.opts.push(o); else if (to !== s) { dropOpt(p, s, o); to.opts.push(o); }
     S.openOpt = to.id + "/" + o.id; S.focus = null; changed(p, isNew ? o.name + " 옵션을 넣었어요" : o.name + " 옵션을 고쳤어요");
@@ -997,6 +1010,7 @@ function editDay(p, i) {
   openSheet(dayLabel(d.date), [{ type: "info", label: "하루를 넣거나 지우면 뒤 날짜가 하루씩 밀리거나 당겨져요. 일정은 함께 움직여요." }], null, [
     { label: "뒤에 하루 넣기", run: () => { insertDay(p, i); S.day = i + 1; S.focus = null; changed(p, "하루를 넣었어요"); } },
     ...(i > 0 ? [{ label: "앞 날과 바꾸기", run: () => swap(i - 1) }] : []), ...(i < p.days.length - 1 ? [{ label: "뒤 날과 바꾸기", run: () => swap(i + 1) }] : []),
+    { label: "이 날의 이동 수단 정하기", run: () => { setTimeout(() => editDayWays(p, d)); } },
     { label: "이 날 일정 모두 비우기", cls: "bad", run: () => { for (const s of [...d.slots]) dropSlot(p, s); S.focus = null; changed(p, "일정을 비웠어요"); } },
     { label: "이 날 지우기", cls: "bad", run: () => { const t = dayLabel(d.date); deleteDay(p, i); S.day = Math.min(i, p.days.length - 1); S.focus = null; changed(p, t + " 하루를 지웠어요"); } }]);
   $("#sheetForm .acts").classList.add("menulist");
@@ -1006,7 +1020,7 @@ function editPremise(p, isNew) {
     { k: "name", label: "계획 이름", v: p.name, ph: "부다페스트 여행" }, { k: "dest", label: "여행지. 구글 지도 검색에 붙여요", v: p.dest, ph: "Budapest" },
     { k: "start", label: "시작하는 날짜", type: "date", v: p.start }, { k: "end", label: "끝내는 날짜", type: "date", v: p.end },
     { k: "a", label: "어른", type: "number", v: p.party.a, min: 0 }, { k: "ki", label: "아이", type: "number", v: p.party.k, min: 0 }, { k: "se", label: "어르신", type: "number", v: p.party.s, min: 0 }, { k: "who", label: "누구와 가나요", v: p.party.who, ph: "친구 셋, 부모님과 6살 아이" },
-    { k: "kind", label: "여행 종류", type: "select", v: kindOfTrip(p), opts: Object.entries(KIND).map(([k, x]) => [k, x.name]) }, { k: "abroad", label: "해외 여행", type: "check", v: p.abroad },
+    { k: "kind", label: "여행 종류", type: "select", v: kindOfTrip(p), opts: Object.entries(KIND).map(([k, x]) => [k, x.name]) }, { k: "abroad", label: "해외 여행", type: "check", v: p.abroad }, { k: "ways", label: "이동 수단. 쓸 것을 모두 고르세요", type: "multi", v: waysOf(p), opts: DAILY.map(k => [k, MODE[k]]) },
     { k: "home", label: "출발하는 곳", v: p.home }, { k: "limit", label: "모두 합친 예산 한도. 원", type: "number", v: p.limit, step: 10000, min: 0 },
     ...(isNew ? [] : [{ type: "info", label: "여행을 통째로 다른 날짜로 옮기면 일정도 함께 옮겨져요. 기간을 줄이면 빠지는 날의 일정은 지워져요." }]),
   ], o => { if (!o.name) return ask0("계획 이름을 적어 주세요"); if (!o.start !== !o.end) return ask0("시작하는 날짜와 끝내는 날짜를 모두 넣어 주세요"); if (o.end < o.start) return ask0("끝내는 날짜가 시작하는 날짜보다 일러요");
@@ -1221,7 +1235,7 @@ const bookings = p => p.days.flatMap(d => d.slots.filter(s => !s.same).map(s => 
 function stageOf(p, iss) { // 지금 어디쯤인지와 다음에 할 일을 고른다
   const D = daysTo(p), empty = p.days.filter(d => !d.slots.length), bad = iss.filter(i => i.sev === "충돌").length, unv = iss.filter(i => i.sev === "확인").length, bk = bookings(p).filter(x => !x.o.booked).length, late = p.todo.filter(t => !t.done && t.before != null && D != null && D <= t.before).length, left = p.pack.filter(t => !t.done).length, A = [];
   if (over(p)) return { at: 4, next: [["좋았던 곳과 아쉬운 곳 적기", "go-review"]] }; if (onTrip(p)) return { at: 3, next: [["오늘 일정 보기", "go-today"]] };
-  if (!p.days.length) A.push(["여행 날짜 넣기", "premise-edit"]); if (empty.length) A.push(["빈 날 " + empty.length + "일 채우기", "day", p.days.indexOf(empty[0])]); if (bad) A.push(["일정 충돌 " + bad + "곳 고치기", "go-check"]); if (unv) A.push(["확인 필요한 곳 " + unv + "곳 확인하기", "go-check"]);
+  if (!p.days.length) A.push(["여행 날짜 넣기", "premise-edit"]); if (empty.length) A.push(["빈 날 " + empty.length + "일 채우기", "day", p.days.indexOf(empty[0])]); if (noPos(p).length) A.push(["위치가 없는 곳 " + noPos(p).length + "곳 채우기", "go-check"]); if (bad) A.push(["일정 충돌 " + bad + "곳 고치기", "go-check"]); if (unv) A.push(["확인 필요한 곳 " + unv + "곳 확인하기", "go-check"]);
   const at = !p.days.length || empty.length || bad ? 0 : bk || late ? 1 : 2; if (bk) A.push(["예약할 곳 " + bk + "곳 예약하기", null]); if (late) A.push(["때가 된 할 일 " + late + "개 하기", null]); if (left && D != null && D <= 7) A.push(["짐 " + left + "개 챙기기", null]);
   return { at, next: A }; }
 function vPrep(p, iss) {
@@ -1239,9 +1253,10 @@ function vPrep(p, iss) {
 }
 
 // ───────── 여행하는 날
+const goMode = (p, d, s) => { const x = dayLegs(p, d).get(s.id), m = x && x.leg && GMODE[x.leg.main]; return m ? "&travelmode=" + m : ""; };
 function todayCard(p, d) {
   if (d.date !== today()) return ""; const n = d.slots.find(s => !s.st), o = n && effOf(p, n), chips = [["비가 와요", "지금 비가 와. 오늘 남은 일정 가운데 야외를 실내로 바꿔 줘."], ["늦었어요", "일정보다 늦어졌어. 오늘 남은 일정을 줄이거나 시각을 미뤄 줘."], ["쉬고 싶어요", "피곤해. 오늘 남은 일정을 가볍게 바꿔 줘."], ["문을 닫았어요", "다음에 갈 곳이 문을 닫았어. 가까운 다른 곳으로 바꿔 줘."]];
-  return `<div class="now">${n ? `<div class="small">다음 일정</div><b>${esc(n.time || "")} ${esc(n.title)}</b>${o ? `<div>${esc(o.name)}</div>` : ""}<div class="addrow">${hasPos(o) ? `<a class="btn sm pri" style="text-decoration:none" href="https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}" target="_blank" rel="noopener">길 찾기</a>` : ""}<button class="btn sm" data-act="slot-st" data-v="done" data-slot="${esc(n.id)}">다녀왔어요</button><button class="btn sm" data-act="slot-st" data-v="skip" data-slot="${esc(n.id)}">건너뛰기</button></div>` : `<b>오늘 일정을 다 마쳤어요</b>`}
+  return `<div class="now">${n ? `<div class="small">다음 일정</div><b>${esc(n.time || "")} ${esc(n.title)}</b>${o ? `<div>${esc(o.name)}</div>` : ""}<div class="addrow">${hasPos(o) ? `<a class="btn sm pri" style="text-decoration:none" href="https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}${esc(goMode(p, d, n))}" target="_blank" rel="noopener">길 찾기</a>` : ""}<button class="btn sm" data-act="slot-st" data-v="done" data-slot="${esc(n.id)}">다녀왔어요</button><button class="btn sm" data-act="slot-st" data-v="skip" data-slot="${esc(n.id)}">건너뛰기</button></div>` : `<b>오늘 일정을 다 마쳤어요</b>`}
     ${n ? `<details><summary>일정이 틀어졌나요</summary><div class="addrow">${chips.map(c => `<button class="btn sm" data-act="replan" data-q="${esc(c[1])}">${c[0]}</button>`).join("")}</div></details>` : ""}<div class="addrow"><button class="linkbtn" data-act="spend-edit" data-i="-1">쓴 돈 적기</button></div></div>`; }
 const wx = new Map(); // 날씨는 열여섯 날 안일 때만 받아 온다
 function weather(p, d) { const o = d.slots.map(s => effOf(p, s)).find(hasPos); if (!o || IN_CLAUDE) return ""; const t = today(); if (d.date < t || d.date > plusDay(t, 15)) return ""; const key = o.lat.toFixed(1) + "," + o.lng.toFixed(1);
@@ -1289,7 +1304,7 @@ function safePlan(j) { // 밖에서 온 계획은 모양을 확인하고 받는�
 async function openShared() { const m = /^#plan=([\w-]+)$/.exec(location.hash); if (!m) return; history.replaceState(null, "", location.pathname + location.search); let p = null;
   try { const u = await pipe(b64d(m[1]), new DecompressionStream("deflate-raw")); if (u.length < 3e6) p = safePlan(JSON.parse(new TextDecoder().decode(u))); } catch (e) {} if (!p) return toast("받은 링크에서 여행 계획을 읽지 못했어요. 링크를 끝까지 복사했는지 확인해 주세요");
   openSheet("여행 계획을 받았어요", [{ type: "html", html: `<p><b>${esc(p.name)}</b></p><p class="muted">${p.days.length ? esc(p.days[0].date + "부터 " + p.days.length + "일") : ""}. ${esc(partyText(p))}</p><table><tbody>${p.days.map(d => `<tr><td style="white-space:nowrap">${esc(dayLabel(d.date))}</td><td class="small">${d.slots.map(s => esc(s.title)).join(", ")}</td></tr>`).join("")}</tbody></table>` }], null, [{ label: "내 여행에 넣기", cls: "pri", run: () => { S.wiz = null; S.plans.push(p); S.cur = p.id; S.day = -1; S.tab = "schedule"; changed(p, "내 여행에 넣었어요"); } }]); }
-function planText(p) { return [p.name, p.start ? p.start + "부터 " + p.end + "까지" : "", ...p.days.flatMap(d => ["", dayLabel(d.date), ...d.slots.map(s => { const o = effOf(p, s); return (s.time ? s.time + " " : "") + s.title + (o && o.name !== s.title ? ". " + o.name + (o.local ? " " + o.local : "") : ""); })])].join("\n").trim(); }
+function planText(p) { return [p.name, p.start ? p.start + "부터 " + p.end + "까지" : "", ...p.days.flatMap(d => ["", dayLabel(d.date), ...d.slots.map(s => { const o = effOf(p, s), x = dayLegs(p, d).get(s.id); return (x && x.leg ? "  " + legText(x.leg) + "\n" : "") + (s.time ? s.time + " " : "") + s.title + (o && o.name !== s.title ? ". " + o.name + (o.local ? " " + o.local : "") : ""); })])].join("\n").trim(); }
 function pollText(p) { const Q = p.days.flatMap(d => d.slots.filter(s => !s.same && s.opts.length > 1 && !s.pick && !s.fixed).map(s => [dayLabel(d.date) + " " + s.title, s.opts.map(o => o.name)])); return Q.length ? p.name + " 고를 곳이에요. 번호로 답해 주세요. 예를 들면 1번 2\n\n" + Q.map((x, i) => (i + 1) + "번 " + x[0] + "\n" + x[1].map((n, j) => "  " + (j + 1) + " " + n).join("\n")).join("\n\n") : ""; }
 function icsOf(p) { const e = t => String(t || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n"), z = n => String(n).padStart(2, "0"), L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//trip_plan//KO", "CALSCALE:GREGORIAN"], now = new Date().toISOString().replace(/[-:]|\.\d+/g, "");
   for (const d of p.days) { const ts = d.slots; ts.forEach((s, i) => { const o = effOf(p, s), day = d.date.replace(/-/g, ""), t = mins(s.time); L.push("BEGIN:VEVENT", "UID:" + p.id + "-" + s.id + "@trip-plan", "DTSTAMP:" + now); if (t == null) L.push("DTSTART;VALUE=DATE:" + day, "DTEND;VALUE=DATE:" + plusDay(d.date, 1).replace(/-/g, "")); else { const nx = ts.slice(i + 1).map(x => mins(x.time)).find(x => x != null && x > t), en = Math.min(1439, Math.min(nx ?? 9999, t + 60)); L.push("DTSTART:" + day + "T" + z(Math.floor(t / 60)) + z(t % 60) + "00", "DTEND:" + day + "T" + z(Math.floor(en / 60)) + z(en % 60) + "00"); }
@@ -1315,12 +1330,70 @@ function lifeAct(a, b, p) { const opt = () => { const f = findOpt(p, b.dataset.o
   else return false; return true; }
 function sendTab(t) { S.tab = "chat"; location.hash = "chat"; render(); sendChat(t); }
 
+// ───────── 이동 수단. 여행 전체, 하루, 구간마다 정할 수 있고 섞을 수 있다
+const MODE = { walk: "걷기", transit: "대중교통", taxi: "택시", car: "차", bike: "자전거", train: "기차나 고속버스", ship: "배", plane: "비행기" };
+const MRANK = ["plane", "train", "ship", "car", "taxi", "transit", "bike", "walk"], DAILY = ["walk", "transit", "taxi", "car", "bike"];
+const GMODE = { walk: "walking", transit: "transit", train: "transit", taxi: "driving", car: "driving", bike: "bicycling" };
+const waysIn = v => { const a = Array.isArray(v) ? v : String(v || "").split(/[+|,]/); return Object.keys(MODE).filter(k => a.some(x => String(x).trim() === k)); };
+const waysOf = (p, d) => d && d.ways && d.ways.length ? d.ways : p.ways && p.ways.length ? p.ways : kindOfTrip(p) === "car" ? ["walk", "car"] : ["walk", "transit", "taxi"];
+const wayText = L => L.map(k => MODE[k]).join(", ");
+const minText = n => n < 60 ? n + "분" : Math.floor(n / 60) + "시간" + (n % 60 ? " " + n % 60 + "분" : "");
+function modeMin(k, a, b) { // 직선거리에 1.3을 곱하고 수단마다 빠르기와 기다리는 시간을 넣어 어림한다
+  const w = walkMin(a, b), m = w * 75, near = Math.min(m, 10000), far = m - near; if (k === "walk") return w;
+  return Math.max(1, Math.round(k === "transit" ? 8 + near / 330 + far / 700 : k === "taxi" || k === "car" ? 5 + near / 415 + far / 1000 : k === "bike" ? 2 + m / 220 : k === "train" ? 30 + m / 1700 : k === "ship" ? 30 + m / 550 : 150 + m / 11000)); }
+function legInfo(p, d, s, from, o) { // 앞 장소에서 이 옵션까지 무엇으로 얼마나 걸리는지
+  let by = waysIn(o.by); const auto = !by.length;
+  if (auto) { const W = waysOf(p, d), slow = p.party.k + p.party.s > 0, c = p.cons.find(x => x.on && x.type === "walk"), lim = c ? Number(c.value) : slow ? 10 : 15, w = walkMin(from, o), t = mins(s.time), night = t != null && (t >= 22 * 60 || t < 6 * 60);
+    by = [w <= (W.includes("walk") ? lim : 5) || W.every(k => k === "walk") ? "walk" : W.includes("car") ? "car" : W.includes("bike") && w <= 60 ? "bike" : W.includes("taxi") && (!W.includes("transit") || night || (slow && modeMin("taxi", from, o) <= 15)) ? "taxi" : W.includes("transit") ? "transit" : W.find(k => k !== "walk")]; }
+  const main = MRANK.find(k => by.includes(k)), own = o.mins > 0 && (!o.mf || o.mf === from.id); return { from, by, auto, main, own, min: own ? o.mins : modeMin(main, from, o) }; }
+const legText = l => wayText(l.by) + (l.own ? " " : " 약 ") + minText(l.min);
+function dayLegs(p, d) { const M = new Map(); let last = null; for (const s of d.slots) { const e = effOf(p, s); if (last) M.set(s.id, { last }); if (!hasPos(e)) continue; if (last && (last.lat !== e.lat || last.lng !== e.lng)) M.set(s.id, { last, leg: legInfo(p, d, s, last, e) }); last = e; } return M; }
+function stampMins(p) { for (const d of p.days) { const M = dayLegs(p, d); for (const s of d.slots) for (const o of s.opts) if (o.mins && !o.mf) { const x = M.get(s.id); if (x) o.mf = x.last.id; } } }
+function gmode(L) { const G = new Set(L.map(l => GMODE[l.main])); return G.size === 1 ? [...G][0] : [...G].every(x => x === "driving" || x === "walking") ? "driving" : ""; }
+const legLink = (l, o) => "https://www.google.com/maps/dir/?api=1&origin=" + l.from.lat + "," + l.from.lng + "&destination=" + o.lat + "," + o.lng + (GMODE[l.main] ? "&travelmode=" + GMODE[l.main] : "");
+const legHtml = (s, o, l) => `<li class="leg"><i aria-hidden="true"></i><button data-act="leg-edit" data-slot="${esc(s.id)}" data-opt="${esc(o.id)}" aria-label="이동 방법 ${esc(legText(l))}. 눌러서 바꾸기">${esc(legText(l))}${o.way && waysIn(o.by).length ? `<span>${esc(o.way)}</span>` : ""}</button></li>`;
+function editLeg(p, sid, oid) { const f = findSlot(p, sid), o = f && optsOf(p, f.s).find(x => x.id === oid), x = f && dayLegs(p, f.d).get(sid); if (!o || !x || !hasPos(o)) return; const l = legInfo(p, f.d, f.s, x.last, o), far = walkMin(x.last, o) > 400, L = Object.keys(MODE).filter(k => DAILY.includes(k) || far || l.by.includes(k));
+  openSheet("어떻게 가나요", [{ type: "html", html: `<p>${esc(x.last.name)}에서 ${esc(o.name)}까지</p>` },
+    { k: "by", type: "multi", label: "섞어 타면 여러 개를 고르세요. 모두 끄면 거리와 시각에 맞춰 골라요", v: waysIn(o.by), opts: L.map(k => [k, MODE[k] + " 약 " + minText(modeMin(k, x.last, o)) + (l.auto && l.by.includes(k) ? ". 지금 고른 것" : "")]) },
+    { k: "mins", label: "걸리는 시간. 분. 비워 두면 어림해요", type: "number", min: 1, v: l.own ? o.mins : "" }, { k: "way", label: "노선이나 메모", v: o.way, ph: "지하철 2호선을 타고 내려서 걷기" },
+    { type: "html", html: `<p><a href="${esc(legLink(l, o))}" target="_blank" rel="noopener">구글 지도에서 길 찾기</a></p>` }],
+    v => { o.by = v.by.join("+"); o.way = v.way; if (v.mins > 0) { o.mins = Math.round(v.mins); o.mf = x.last.id; } else { delete o.mins; delete o.mf; } changed(p, "이동 방법을 바꿨어요"); },
+    [{ label: "이 날 이동을 AI에게 맡기기", run: () => { S.tab = "chat"; location.hash = "chat"; render(); sendChat(dayLabel(f.d.date) + " 이동을 정해 줘. 구간마다 알맞은 수단을 by에 적고, 걸리는 분과 노선을 mins와 way에 적어 줘. 한 구간에서 섞어 타도 돼. 이동 시간이 모자라면 시각도 고쳐 줘."); } }]); }
+function editDayWays(p, d) { openSheet(dayLabel(d.date) + " 이동 수단", [{ k: "w", type: "multi", label: "이 날에 쓸 것을 모두 고르세요. 모두 끄면 여행 전체와 같아요", v: d.ways || [], opts: DAILY.map(k => [k, MODE[k]]) }], v => { if (v.w.length) d.ways = v.w; else delete d.ways; changed(p, "이 날의 이동 수단을 정했어요"); }); }
+
+// ───────── 빠진 위치 받기. AI에게 다시 묻는다
+function posFrom(f) { // AI가 위치를 어떤 모양으로 보내도 읽는다
+  if (!f || typeof f !== "object") return null; const n = x => x === "" || x == null || typeof x === "boolean" ? NaN : Number(x), in1 = f.location || f.position || f.coordinates || f.coords || f.geo; let a = n(f.lat ?? f.latitude), b = n(f.lng ?? f.lon ?? f.long ?? f.longitude);
+  if (!(isFinite(a) && isFinite(b))) { if (Array.isArray(in1)) { a = n(in1[0]); b = n(in1[1]); } else if (in1 && typeof in1 === "object") return posFrom({ lat: in1.lat ?? in1.latitude, lng: in1.lng ?? in1.lon ?? in1.longitude }); else { const t = parsePos(typeof in1 === "string" ? in1 : typeof f.pos === "string" ? f.pos : ""); if (!t) return null; [a, b] = t; } }
+  return isFinite(a) && isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 && (a || b) ? [a, b] : null; }
+const noPos = (p, date) => p.days.filter(d => !date || d.date === date).flatMap(d => d.slots.filter(s => !s.same && !s.fixed).flatMap(s => s.opts.filter(o => !hasPos(o) && !o.noloc).map(o => ({ d, s, o }))));
+function farOff(p, ll, id) { // 다른 장소와 동떨어진 위치는 틀린 것으로 본다
+  const K = p.days.flatMap(d => d.slots.filter(s => !s.fixed).flatMap(s => s.opts)).filter(o => hasPos(o) && o.id !== id); return K.length > 2 && K.every(o => walkMin(o, { lat: ll[0], lng: ll[1] }) * 75 / 1.3 > 300000); }
+function putPos(id, oid, ll) { const p = S.plans.find(x => x.id === id), f = p && findOpt(p, oid); if (!f || hasPos(f.o) || !ll || farOff(p, ll, oid)) return false; f.o.lat = ll[0]; f.o.lng = ll[1]; delete f.o.noloc; f.o.unv = true; return true; }
+async function posByAi(id, L, web) { const p = S.plans.find(x => x.id === id); if (!p) return; const known = p.days.flatMap(d => d.slots.flatMap(s => s.opts)).filter(hasPos).slice(0, 12).map(o => o.name + " " + o.lat + "," + o.lng);
+  const r = await ask(`너는 여행 계획 웹앱 안에서 사용자를 돕는다. 아래 장소의 위치가 빠져 있다. 장소마다 위도와 경도를 찾아라.
+답은 JSON 객체 하나로만 쓴다. 모양은 {"reply":"","places":[{"id":"o1","lat":33.4581,"lng":126.9425,"local":"현지 철자"}]} 이다. 받은 id를 빠짐없이 그대로 쓴다. lat과 lng는 숫자로 쓴다.
+정확한 자리를 모르면 그 장소가 있는 거리나 동네의 가운데를 쓴다. 이동이나 휴식처럼 장소가 아닌 것만 {"id":"o1","none":true} 로 쓴다.
+
+여행지: ${p.dest}
+이미 아는 곳: ${known.join(" / ") || "없음"}
+위치가 빠진 곳:\n${L.map(x => JSON.stringify({ id: x.o.id, name: x.o.name, local: x.o.local || undefined, slot: x.s.title, date: x.d.date })).join("\n")}`, web), j = parseJson(r.text || ""), ids = new Set(L.map(x => x.o.id));
+  for (const x of j && Array.isArray(j.places) ? j.places : []) { if (!x || !ids.has(x.id)) continue; const q = S.plans.find(y => y.id === id), f = q && findOpt(q, x.id); if (!f) continue; if (x.none === true) f.o.noloc = true; else if (putPos(id, x.id, posFrom(x)) && !f.o.local && typeof x.local === "string") f.o.local = x.local; } }
+async function locate(id, pick) { // 위치는 AI에게만 다시 묻는다. pick은 받을 옵션의 id
+  const left = () => { const p = S.plans.find(x => x.id === id); return p ? noPos(p).filter(x => !pick || pick.has(x.o.id)) : []; }, n = left().length; if (!n || S.locating) return [0, n]; S.locating = true; let err = "";
+  try { for (let k = 0; k < (LLM.kind === "copy" ? 1 : 2) && left().length; k++) { const L = left(); for (let i = 0; i < L.length; i += 20) await posByAi(id, L.slice(i, i + 20), k > 0 && LLM.web && LLM.kind === "claude"); } } catch (e) { err = e && e.code === "cancel" ? "cancel" : llmError(e); }
+  S.locating = false; const p = S.plans.find(x => x.id === id), m = left().length; if (p) persist(p); return [n - m, m, err]; }
+async function locateHand(p, pick) { if (S.locating || !await llmReady(() => locateHand(plan(), pick))) return; const id = p.id, run = locate(id, pick); render(); const [got, m, err] = await run; render(); if (!got && err === "cancel") return;
+  toast(got ? "위치를 " + got + "곳 받았어요" + (m ? ". " + m + "곳은 받지 못했어요. 그 장소를 눌러 지도에서 정해 주세요" : "") : m ? err || "AI가 위치를 찾지 못했어요. 그 장소를 눌러 지도에서 정해 주세요" : "장소가 아닌 것이라 위치가 필요 없어요", got > 0); }
+function locLine(L) { return L.length ? `<div class="locline">위치가 없는 곳 ${L.length}곳 <button class="linkbtn" data-act="loc-all"${L.day ? ` data-date="${esc(L.day)}"` : ""}${S.locating ? " disabled" : ""}>${S.locating ? "위치를 받고 있어요" : "AI에게 다시 묻기"}</button></div>` : ""; }
+
 // ───────── 취향 묻기. 한 문제씩 물어 여행 취향과 여행 제약으로 바꾼다
 // 고를 것: [값, 보이는 말, 취향으로 적을 말, 제약]
 const QUIZ = [
   { k: "pace", q: "하루를 얼마나 채울까요", o: [["full", "알차게 많이", "하루를 알차게 채우는 것을 좋아한다"], ["mid", "적당히", "하루에 서너 곳이 적당하다"], ["slow", "여유롭게", "일정을 여유롭게 잡는다"]] },
   { k: "start", q: "아침은 언제 시작할까요", o: [["early", "일찍부터", "아침 일찍부터 움직인다"], ["10", "10시쯤", null, ["start", "10:00"]], ["11", "11시 넘어서", null, ["start", "11:00"]], ["any", "그때그때 달라요"]] },
   { k: "end", q: "저녁은 언제까지 다닐까요", o: [["19", "저녁만 먹고 쉬기", "저녁을 먹고 나면 쉰다", ["end", "19:00"]], ["21", "9시쯤까지", null, ["end", "21:00"]], ["late", "밤늦게까지", "밤에도 다니는 것을 좋아한다"]] },
+  { k: "ride", q: "무엇을 타고 다닐까요", multi: true, ways: true, o: [["walk", "걷기"], ["transit", "버스와 지하철"], ["taxi", "택시"], ["car", "빌린 차나 내 차, 기사 딸린 차"], ["bike", "자전거"]] },
   { k: "walk", q: "한 번에 얼마나 걸을 수 있나요", o: [["10", "10분까지", null, ["walk", 10]], ["15", "15분까지", null, ["walk", 15]], ["30", "30분까지", null, ["walk", 30]], ["any", "많이 걸어도 좋아요", "걷는 것을 좋아한다"]] },
   { k: "like", q: "무엇을 좋아하나요", multi: true, o: ["맛집", "카페와 디저트", "자연과 산책", "바다와 수영", "온천과 스파", "박물관과 미술관", "건축과 골목", "쇼핑", "사진 찍기", "놀이와 체험", "공연과 축제", "술과 밤거리"].map(x => [x, x]), t: a => "좋아하는 것은 " + a.join(", ") },
   { k: "avoid", q: "피하고 싶은 것이 있나요", multi: true, o: ["매운 음식", "해산물", "고기", "날것", "술", "높은 곳", "긴 차 이동", "추운 데 오래 있기", "더운 데 오래 있기", "계단과 오르막"].map(x => [x, x]), t: a => "피하고 싶은 것은 " + a.join(", ") },
@@ -1337,7 +1410,7 @@ const linesOf = t => String(t || "").split("\n").map(x => x.trim()).filter(Boole
 function quizApply(p, q, f) { // 다시 답하면 지난번 답에서 나온 것만 바꾼다. 직접 적은 것은 그대로 둔다
   const old = p.quizT || { t: [], m: [] }; p.tastes = p.tastes.filter(x => !old.t.includes(x)); p.must = p.must.filter(x => !old.m.includes(x)); p.cons = p.cons.filter(c => !c.quiz); const t = [], m = linesOf(q.want);
   const con = (type, value, text) => { const c = type !== "custom" && p.cons.find(x => x.type === type); if (c) { if (value != null) c.value = value; c.on = true; } else p.cons.push({ id: nid(p, "c"), type, on: true, value, text, quiz: true }); };
-  for (const x of quizList({ q, f })) { const a = q[x.k]; if (a == null || (x.multi && !a.length)) continue; if (x.multi) { t.push(x.t ? x.t(a) : x.q.replace(/[?.]$/, "") + ". " + a.join(", ")); continue; }
+  for (const x of quizList({ q, f })) { const a = q[x.k]; if (a == null || (x.multi && !a.length)) continue; if (x.ways) { p.ways = waysIn(a); continue; } if (x.multi) { t.push(x.t ? x.t(a) : x.q.replace(/[?.]$/, "") + ". " + a.join(", ")); continue; }
     const o = x.o.find(y => y[0] === a); if (!o) continue; if (x.ai) t.push(x.q.replace(/[?.]$/, "") + ". " + o[1]); else { if (o[2]) t.push(o[2]); if (o[3]) con(o[3][0], o[3][1]); } }
   if (q.past) t.push(q.past);
   for (const l of linesOf(q.keep)) con("custom", undefined, l);
@@ -1412,19 +1485,20 @@ async function draft() { // 며칠씩 나누어 짠다. 멈추면 빈 날부터 
 async function fillDays(id, dates, want, web, first) {
   const p = S.plans.find(x => x.id === id); const prompt = RULES + "\n\n여행 계획:\n" + JSON.stringify(brief(p)) + `\n\n사용자: 이 여행의 초안을 짜 줘. ${want ? "내가 바라는 것은 이거야. " + want + "\n" : ""}지금은 이 날짜만 채워라. ${dates.join(", ")}
 - 날마다 add_slot을 세 개에서 다섯 개 쓴다. 묵는 곳이 바뀌는 날에는 시각을 ""로 둔 "묵는 곳" 칸을 하나 더 넣고 숙소 후보를 옵션으로 넣는다. 첫날에는 꼭 넣는다. add_slot에 "options":[...]를 함께 넣는다. 옵션의 모양은 add_option의 option과 같다.
-- 식사와 카페 칸에는 옵션을 둘이나 셋, 나머지 칸에는 하나나 둘 넣는다. 위치를 아는 곳은 lat과 lng를 꼭 넣는다.
+- 식사와 카페 칸에는 옵션을 둘이나 셋, 나머지 칸에는 하나나 둘 넣는다. 모든 장소에 lat과 lng를 넣는다. 하나도 빠뜨리지 않는다.
 - 가까운 곳끼리 한 날에 묶고, 묵는 곳은 되도록 옮기지 않는다. 다른 날에 이미 있는 장소와 음식은 되풀이하지 않는다.
+- 옵션마다 by와 mins를 적고, 대중교통이면 way도 적는다.
 - 이 여행의 종류에 맞춘다. ${KIND[kindOfTrip(p)].hint}
 ${first ? "- must에 적힌 것은 꼭 넣고 tastes와 constraints를 지킨다. set_budget으로 항목별 예산을 어림해 넣고, 내가 정해야 할 일을 todo에 넣고, 아직 없는 제약 가운데 이 구성과 취향에 맞는 것을 suggest_constraint로 추천한다.\n" : ""}- reply는 한 문장으로 쓴다.`;
-  const r = await ask(prompt, web && LLM.kind === "claude"), j = parseJson(r.text || "") || { ops: salvage(r.text || "") }, q = S.plans.find(x => x.id === id); if (!q) return ""; const ch = applyOps(q, j.ops); if (!ch.length) return "답을 읽지 못했어요. 한 번 더 해 보거나 다른 모델을 골라 보세요."; persist(q); return ""; }
+  const r = await ask(prompt, web && LLM.kind === "claude"), j = parseJson(r.text || "") || { ops: salvage(r.text || "") }, q = S.plans.find(x => x.id === id); if (!q) return ""; const ch = applyOps(q, j.ops); if (!ch.length) return "답을 읽지 못했어요. 한 번 더 해 보거나 다른 모델을 골라 보세요."; persist(q); if (LLM.kind !== "copy" && noPos(q).some(x => dates.includes(x.d.date))) { const z = S.wiz; if (z && z.step === 4) { z.msg = "빠진 위치를 다시 받고 있어요"; render(); } await locate(id, new Set(noPos(q).filter(x => dates.includes(x.d.date)).map(x => x.o.id))); } return ""; }
 function salvage(t) { // 답이 중간에 끊겨도 온전한 것까지는 살린다
   const i = t.indexOf('"ops"'), out = []; if (i < 0) return out; let d = 0, s = -1, q = false, x = false; for (let k = t.indexOf("[", i) + 1; k < t.length; k++) { const c = t[k]; if (q) { if (x) x = false; else if (c === "\\") x = true; else if (c === '"') q = false; continue; } if (c === '"') q = true; else if (c === "{") { if (!d++) s = k; } else if (c === "}") { if (!--d) { try { out.push(JSON.parse(t.slice(s, k + 1))); } catch (e) {} } } else if (c === "]" && !d) break; } return out; }
 async function fillOne(p, date) { if (S.filling) return; if (!await llmReady(() => fillOne(plan(), date))) return; S.filling = date; render(); let bad = ""; try { bad = await fillDays(p.id, [date], "", LLM.web, false); } catch (e) { bad = llmError(e); } S.filling = null; render(); toast(bad || dayLabel(date) + " 일정을 짰어요", !bad); }
 function brief(p) { // AI에게 주는 계획. 위치는 빼고 줄인다
-  return { name: p.name, people: { adults: p.party.a, kids: p.party.k, seniors: p.party.s, who: p.party.who || undefined }, dest: p.dest, start: p.start, end: p.end, limit: p.limit, must: p.must, tastes: p.tastes,
+  return { name: p.name, people: { adults: p.party.a, kids: p.party.k, seniors: p.party.s, who: p.party.who || undefined }, dest: p.dest, start: p.start, end: p.end, limit: p.limit, ways: waysOf(p), must: p.must, tastes: p.tastes,
     constraints: p.cons.map(c => ({ type: c.type, on: c.on, value: c.value, text: c.text })), budget: p.budget, todo: p.todo, pack: p.pack.map(x => x.text), trip_type: KIND[kindOfTrip(p)].name, abroad: !!p.abroad, today: today(), now: new Date().toTimeString().slice(0, 5), notes: p.notes,
-    days: p.days.map(d => ({ date: d.date, weekday: WD[wd(d.date)], slots: d.slots.map(s => ({ id: s.id, time: s.time, title: s.title, fixed: s.fixed || undefined, same: s.same || undefined, pick: s.pick || undefined, status: s.st || undefined,
-      options: s.opts.map(o => ({ id: o.id, name: o.name, local: o.local, menu: o.menu, open: o.open, close: o.close, closed: o.closed.length ? o.closed.map(x => WD[x]) : undefined, reserve: o.reserve || undefined, crowd: o.crowd || undefined, by: o.by, foods: o.foods.length ? o.foods : undefined })) })) })),
+    days: p.days.map(d => { const M = dayLegs(p, d), mv = s => { const x = M.get(s.id); return x && x.leg ? legText(x.leg) : undefined; }; return { date: d.date, weekday: WD[wd(d.date)], ways: d.ways, slots: d.slots.map(s => ({ id: s.id, move: mv(s), time: s.time, title: s.title, fixed: s.fixed || undefined, same: s.same || undefined, pick: s.pick || undefined, status: s.st || undefined,
+      options: s.opts.map(o => ({ id: o.id, name: o.name, local: o.local, menu: o.menu, open: o.open, close: o.close, closed: o.closed.length ? o.closed.map(x => WD[x]) : undefined, reserve: o.reserve || undefined, crowd: o.crowd || undefined, by: o.by || undefined, mins: o.mins, way: o.way || undefined, foods: o.foods.length ? o.foods : undefined })) })) }; }),
     check: check(p).map(i => ({ kind: i.sev, date: i.date, slot: i.slot, msg: i.msg })) };
 }
 const RULES = `너는 여행 계획 웹앱 안에서 사용자를 돕는다. 아래 여행 계획을 읽고 한국어로 짧게 답한다.
@@ -1433,26 +1507,29 @@ const RULES = `너는 여행 계획 웹앱 안에서 사용자를 돕는다. 아
 {"op":"add_slot","date":"YYYY-MM-DD","time":"HH:MM","title":"구역 이름과 할 일"}
 {"op":"update_slot","slot":"s1","time":"HH:MM","title":"...","date":"YYYY-MM-DD"}  바꿀 것만 적는다
 {"op":"remove_slot","slot":"s1"}
-{"op":"add_option","slot":"s1","option":{"name":"한글 이름","local":"현지 철자","lat":47.1,"lng":19.1,"menu":"음식 이름","open":"HH:MM","close":"HH:MM","closed":["월"],"reserve":false,"crowd":false,"by":"walk|transit|taxi","foods":["음식"]}}
+{"op":"add_option","slot":"s1","option":{"name":"한글 이름","local":"현지 철자","lat":47.1,"lng":19.1,"menu":"음식 이름","open":"HH:MM","close":"HH:MM","closed":["월"],"reserve":false,"crowd":false,"by":"transit+walk","mins":25,"way":"지하철 2호선을 타고 내려서 걷기","foods":["음식"]}}
 {"op":"update_option","option":"o1","fields":{...}}
 {"op":"remove_option","option":"o1"}
 {"op":"pick_option","slot":"s1","option":"o1"}
 {"op":"add_day","after":"YYYY-MM-DD"} {"op":"remove_day","date":"YYYY-MM-DD"}  뒤 날짜가 하루씩 밀리거나 당겨진다
-{"op":"set_premise","fields":{"name":"","dest":"","start":"YYYY-MM-DD","end":"YYYY-MM-DD","home":"","limit":0,"adults":2,"kids":0,"seniors":0,"who":""}}  바꿀 것만 적는다
+{"op":"set_premise","fields":{"name":"","dest":"","start":"YYYY-MM-DD","end":"YYYY-MM-DD","home":"","limit":0,"adults":2,"kids":0,"seniors":0,"who":"","ways":["walk","transit","taxi","car","bike"]}}  바꿀 것만 적는다
+{"op":"set_day_ways","date":"YYYY-MM-DD","ways":["car"]}  그 날만 다르게 다닐 때 쓴다. 빈 배열이면 여행 전체와 같다
 {"op":"add_item","list":"must|tastes|todo|pack","text":"...","before":7,"cat":"옷"} before는 todo만 쓰고 떠나기 며칠 전까지인지, cat은 pack만 쓰고 묶음 이름 {"op":"update_item","list":"must|tastes|todo|pack","old":"지금 글 그대로","text":"새 글","done":true} {"op":"remove_item","list":"must|tastes|todo|pack","old":"지금 글 그대로"}
 {"op":"set_note","title":"장소","text":"..."} {"op":"remove_note","title":"장소"} {"op":"set_budget","label":"항목","amt":원,"per":false} {"op":"remove_budget","label":"항목"}
-{"op":"set_constraint","type":"start|end|walk|reserve|crowd|food|custom","value":"...","text":"...","on":true} {"op":"remove_constraint","type":"...","text":"custom일 때 지금 글"}  사용자가 넣거나 빼 달라고 분명히 말한 때만 쓴다
-{"op":"suggest_constraint","type":"start|end|walk|reserve|crowd|food|custom","value":"start와 end는 HH:MM, walk는 분, reserve는 day나 all","text":"custom일 때 조건 글","reason":"추천하는 이유"}
+{"op":"set_constraint","type":"start|end|walk|ride|reserve|crowd|food|custom","value":"...","text":"...","on":true} {"op":"remove_constraint","type":"...","text":"custom일 때 지금 글"}  사용자가 넣거나 빼 달라고 분명히 말한 때만 쓴다
+{"op":"suggest_constraint","type":"start|end|walk|ride|reserve|crowd|food|custom","value":"start와 end는 HH:MM, walk와 ride는 분, reserve는 day나 all","text":"custom일 때 조건 글","reason":"추천하는 이유"}
 규칙: 새 일정 칸에 옵션을 넣으려면 add_slot 다음 add_option의 slot에 "new1", "new2"처럼 add_slot 순서를 적는다.
 add_slot에 "options":[...]를 함께 넣어도 된다. 묵는 곳도 일정 칸으로 적고, 시각이 없으면 ""로 둔다. people의 구성에 맞춘다. 아이나 어르신이 있으면 이동을 짧게 하고 쉬는 시간을 두고, 여럿이면 함께 앉을 수 있는 곳을 고른다. budget의 amt는 모두 합친 값이고, per가 true면 한 사람 값이다.
+by는 바로 앞 장소에서 그 옵션까지 가는 수단이고 walk, transit, taxi, car, bike, train, ship, plane 가운데서 고른다. 한 구간에서 섞어 타면 +로 잇는다. 구간마다 달라도 된다. mins는 걸리는 분, way는 노선이다. ways에 있는 수단을 먼저 쓰고, 도시 사이처럼 먼 구간은 train이나 ship이나 plane도 쓴다. 칸 사이의 시각은 머무는 시간에 이동 시간을 더한 만큼 띄운다. 늦은 밤이나 짐이 있을 때, 아이나 어르신이 있을 때는 갈아타기가 적은 수단을 고른다. slots의 move는 지금 앱이 고른 이동 방법이다.
 status가 done이나 skip인 칸은 이미 지난 것이라 고치지 않는다. 오늘 일정을 바꿀 때는 now보다 뒤만 고친다.
 켜진 constraints를 지킨다. 사용자가 싫다고 한 이유가 새 취향이면 add_item의 tastes에 넣고, 제약으로 넣을 만하면 suggest_constraint로 추천만 한다.
-확실하지 않은 장소는 만들어 내지 않는다. 위치를 모르면 lat과 lng를 뺀다. 메뉴는 음식 이름으로 적는다. 콜론과 괄호를 글에 쓰지 않는다.`;
+확실하지 않은 장소는 만들어 내지 않는다. 장소를 넣을 때는 lat과 lng를 숫자로 꼭 넣는다. 정확한 자리를 모르면 그 장소가 있는 거리나 동네의 가운데를 넣는다. 이동이나 휴식처럼 장소가 아닌 것만 뺀다. 메뉴는 음식 이름으로 적는다. 콜론과 괄호를 글에 쓰지 않는다.`;
 function parseJson(t) { const m = t.match(/```(?:json)?\s*([\s\S]*?)```/); const s = m ? m[1] : t; const a = s.indexOf("{"), b = s.lastIndexOf("}"); if (a < 0 || b < a) return null; try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { return null; } }
 function applyOps(p, ops) {
   const ch = [], news = []; const wdi = a => (a || []).map(x => typeof x === "number" ? x : WD.indexOf(x)).filter(x => x >= 0);
-  const optFields = (o, f) => { for (const k of ["name", "local", "menu", "note", "open", "close", "by"]) if (typeof f[k] === "string") o[k] = f[k]; for (const k of ["reserve", "crowd"]) if (typeof f[k] === "boolean") o[k] = f[k];
-    if (typeof f.lat === "number" && typeof f.lng === "number") { o.lat = f.lat; o.lng = f.lng; } if (Array.isArray(f.closed)) o.closed = wdi(f.closed); if (Array.isArray(f.foods)) o.foods = f.foods.map(String); };
+  const optFields = (o, f) => { for (const k of ["name", "local", "menu", "note", "open", "close", "way"]) if (typeof f[k] === "string") o[k] = f[k]; for (const k of ["reserve", "crowd"]) if (typeof f[k] === "boolean") o[k] = f[k];
+    if (typeof f.by === "string" || Array.isArray(f.by)) { const w = waysIn(f.by).join("+"); if (w !== (o.by || "")) { o.by = w; delete o.mins; delete o.mf; } } if (Number(f.mins) > 0 && Number(f.mins) < 3000) { o.mins = Math.round(Number(f.mins)); delete o.mf; }
+    const ll = posFrom(f); if (ll) { o.lat = ll[0]; o.lng = ll[1]; delete o.noloc; } if (Array.isArray(f.closed)) o.closed = wdi(f.closed); if (Array.isArray(f.foods)) o.foods = f.foods.map(String); };
   const slotRef = id => { const m = /^new(\d+)$/.exec(id || ""); if (m) return news[Number(m[1]) - 1] ? findSlot(p, news[Number(m[1]) - 1]) : null; return findSlot(p, id); };
   for (const op of (Array.isArray(ops) ? ops : []).slice(0, 400)) { try {
     if (op.op === "add_slot") { const d = p.days.find(x => x.date === op.date); if (!d || !op.title) continue; const s = { id: nid(p, "s"), time: typeof op.time === "string" ? op.time : "12:00", title: String(op.title), opts: [] }; d.slots.push(s); sortSlots(d); news.push(s.id); for (const x of Array.isArray(op.options) ? op.options : []) if (x && x.name) { const o = { id: nid(p, "o"), closed: [], foods: [], unv: true }; optFields(o, x); s.opts.push(o); } ch.push(dayLabel(d.date) + " " + (s.time ? s.time + " " : "") + s.title + " 칸을 넣음"); }
@@ -1465,7 +1542,8 @@ function applyOps(p, ops) {
     else if (op.op === "pick_option") { const f = slotRef(op.slot); if (!f || !optsOf(p, f.s).some(o => o.id === op.option)) continue; f.s.pick = op.option; ch.push(f.s.title + "에서 옵션을 고름"); }
     else if (op.op === "add_day") { const i = p.days.findIndex(x => x.date === op.after); if (i < 0) continue; insertDay(p, i); ch.push(dayLabel(op.after) + " 뒤에 하루를 넣음"); }
     else if (op.op === "remove_day") { const i = p.days.findIndex(x => x.date === op.date); if (i < 0) continue; deleteDay(p, i); ch.push(dayLabel(op.date) + " 하루를 지움"); }
-    else if (op.op === "set_premise" && op.fields) { const f = op.fields, was = [p.start, p.end]; for (const k of ["name", "dest", "home"]) if (typeof f[k] === "string" && (k !== "name" || f[k])) p[k] = f[k]; if (typeof f.limit === "number") p.limit = f.limit; for (const [k, x] of [["adults", "a"], ["kids", "k"], ["seniors", "s"]]) if (Number.isInteger(f[k]) && f[k] >= 0) p.party[x] = f[k]; if (typeof f.who === "string") p.party.who = f.who;
+    else if (op.op === "set_day_ways") { const d = p.days.find(x => x.date === op.date); if (!d || !Array.isArray(op.ways)) continue; const w = waysIn(op.ways); if (w.length) d.ways = w; else delete d.ways; ch.push(dayLabel(d.date) + " 이동 수단을 정함. " + wayText(waysOf(p, d))); }
+    else if (op.op === "set_premise" && op.fields) { const f = op.fields; if (Array.isArray(f.ways) && waysIn(f.ways).length) p.ways = waysIn(f.ways); const was = [p.start, p.end]; for (const k of ["name", "dest", "home"]) if (typeof f[k] === "string" && (k !== "name" || f[k])) p[k] = f[k]; if (typeof f.limit === "number") p.limit = f.limit; for (const [k, x] of [["adults", "a"], ["kids", "k"], ["seniors", "s"]]) if (Number.isInteger(f[k]) && f[k] >= 0) p.party[x] = f[k]; if (typeof f.who === "string") p.party.who = f.who;
       const isD = x => /^\d{4}-\d{2}-\d{2}$/.test(x || ""), st = isD(f.start) ? f.start : p.start, en = isD(f.end) ? f.end : p.end; if (st && en && st <= en && (st !== was[0] || en !== was[1])) { p.start = st; p.end = en; rebuildDays(p); } ch.push("여행 전제를 고침"); }
     else if (["add_item", "update_item", "remove_item"].includes(op.op) && ["must", "tastes", "todo", "pack"].includes(op.list)) { const L0 = p[op.list], td = op.list === "todo" || op.list === "pack", nm = LISTS[op.list], tx = x => td ? x.text : x;
       if (op.op === "add_item") { if (!op.text || L0.some(x => tx(x) === op.text)) continue; L0.push(td ? { text: String(op.text), done: false, ...(Number.isInteger(op.before) && op.before >= 0 ? { before: op.before } : {}), ...(op.cat ? { cat: String(op.cat) } : {}) } : String(op.text)); ch.push(nm + "에 넣음. " + op.text); }
@@ -1474,13 +1552,13 @@ function applyOps(p, ops) {
     else if (op.op === "remove_note") { const i = p.notes.findIndex(x => x.title === op.title); if (i < 0) continue; p.notes.splice(i, 1); ch.push("장소 참고를 지움. " + op.title); }
     else if (op.op === "remove_budget") { const i = p.budget.findIndex(x => x.label === op.label); if (i < 0) continue; p.budget.splice(i, 1); ch.push("예산 항목을 지움. " + op.label); }
     else if (op.op === "set_constraint" && CON[op.type]) { if (op.type === "custom" && !op.text) continue; let c = p.cons.find(x => x.type === op.type && (op.type !== "custom" || x.text === op.text)); if (!c) { c = { id: nid(p, "c"), type: op.type, on: true, value: CON[op.type].def, text: op.type === "custom" ? String(op.text) : undefined }; p.cons.push(c); }
-      if (op.value != null && okVal(op.type, op.value)) c.value = op.type === "walk" ? Number(op.value) : op.value; if (typeof op.on === "boolean") c.on = op.on; ch.push("제약을 정함. " + (c.text || CON[c.type].name)); }
+      if (op.value != null && okVal(op.type, op.value)) c.value = ["walk", "ride"].includes(op.type) ? Number(op.value) : op.value; if (typeof op.on === "boolean") c.on = op.on; ch.push("제약을 정함. " + (c.text || CON[c.type].name)); }
     else if (op.op === "remove_constraint") { const i = p.cons.findIndex(x => x.type === op.type && (op.type !== "custom" || x.text === op.text)); if (i < 0) continue; ch.push("제약을 지움. " + (p.cons[i].text || CON[p.cons[i].type].name)); p.cons.splice(i, 1); }
     else if (op.op === "set_budget" && op.label) { const b = p.budget.find(x => x.label === op.label), v = { amt: Number(op.amt) || 0, ...(typeof op.per === "boolean" ? { per: op.per } : {}) }; if (b) Object.assign(b, v); else p.budget.push({ label: String(op.label), ...v }); ch.push("예산 " + op.label + "를 " + won(op.amt) + "으로 적음"); }
-    else if (op.op === "suggest_constraint" && CON[op.type]) { const s = { type: op.type, value: okVal(op.type, op.value) ? (op.type === "walk" ? Number(op.value) : op.value) : CON[op.type].def, text: op.text ? String(op.text) : undefined, reason: String(op.reason || "") };
+    else if (op.op === "suggest_constraint" && CON[op.type]) { const s = { type: op.type, value: okVal(op.type, op.value) ? (["walk", "ride"].includes(op.type) ? Number(op.value) : op.value) : CON[op.type].def, text: op.text ? String(op.text) : undefined, reason: String(op.reason || "") };
       if (op.type === "custom" && !s.text) continue; if (op.type !== "custom" && p.cons.some(c => c.type === op.type)) continue; p.sugs.push(s); ch.push("제약 추천을 하나 넣음. 점검 탭에서 정하세요"); }
   } catch (e) {} }
-  return ch;
+  stampMins(p); return ch;
 }
 async function sendChat(text) {
   const p = plan(); text = (text || "").trim(); if (!text || S.busy) return;
@@ -1495,7 +1573,8 @@ async function sendChat(text) {
     S.chat.push({ role: "assistant", text: j && typeof j.reply === "string" ? j.reply : (r.text || "답을 받지 못했어요"), changes: ch, sources: r.sources, undo: ch.length > 0 });
     if (ch.length) { S.undo = { at: S.chat.length - 1, id: p.id, plan: before }; persist(q); }
   } catch (e) { if (e && e.code === "cancel") { const m = S.chat.pop(); $("#chatIn").value = m ? m.text : ""; } else S.chat.push({ role: "assistant", text: llmError(e), fix: true }); }
-  S.busy = false; render();
+  S.busy = false; render(); const last = S.chat[S.chat.length - 1], q2 = S.plans.find(x => x.id === p.id); if (!last || !last.undo || !q2 || !S.undo || LLM.kind === "copy") return; const had = new Set(S.undo.plan.days.flatMap(x => x.slots.flatMap(y => y.opts.map(o => o.id)))), pick = new Set(noPos(q2).filter(x => !had.has(x.o.id)).map(x => x.o.id));
+  if (pick.size) { toast("위치가 빠진 " + pick.size + "곳을 다시 받고 있어요"); const [got, m] = await locate(p.id, pick); render(); toast(m ? m + "곳은 위치를 받지 못했어요. 일정에서 AI에게 다시 묻기를 눌러 주세요" : got + "곳의 위치를 받았어요"); }
 }
 async function llmRecommend(p) {
   if (!await llmReady(() => llmRecommend(plan()))) return; if (LLM.kind !== "copy") toast("AI가 제약을 찾고 있어요");
@@ -1532,6 +1611,8 @@ document.addEventListener("click", e => {
   if (a === "wiz-open") { if (S.wiz) S.wiz.quit = true; S.wiz = null; location.hash = "schedule"; S.tab = "schedule"; return render(); }
   if (a === "plan-example") { S.wiz = null; S.plans = clone(SEED).map(q => normalize({ ...q, sample: true })); S.cur = S.plans[0].id; S.day = -1; S.edit = false; S.past = []; S.gone.clear(); resnap(); saveLocal(); location.hash = "schedule"; route(); return; }
   if (!p) return; const d = p.days[Math.max(0, S.day)];
+  if (a === "leg-edit") return editLeg(p, b.dataset.slot, b.dataset.opt); if (a === "day-ways") return editDayWays(p, p.days[S.day]);
+  if (a === "loc-all") return void locateHand(p, b.dataset.date ? new Set(noPos(p, b.dataset.date).map(x => x.o.id)) : null); if (a === "loc-one") return void locateHand(p, new Set([b.dataset.opt])); if (a === "pin-hand") { const f = findOpt(p, b.dataset.opt); return void (f && pinSet(f.o)); }
   if (lifeAct(a, b, p)) return;
   if (a === "edit-mode") { S.edit = !S.edit; S.addMode = false; S.addFor = null; S.openOpt = null; S.focus = null; return render(); }
   if (a === "day") { if (S.tab !== "schedule") { S.tab = "schedule"; location.hash = "schedule"; } S.day = Number(b.dataset.i); S.focus = null; S.addMode = false; S.addFor = null; render(); $("#main").scrollTop = 0; }
