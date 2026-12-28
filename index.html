@@ -1393,7 +1393,7 @@ document.addEventListener("input", e => { const t = e.target; if (t.dataset && t
 // ───────── 처음 시작: AI 연결, 여행 정보, 취향, 초안 짜기
 function openWiz(auto) { S.edit = false; S.wiz = { qi: 0, q: {}, step: LLM.kind === "none" || LLM.kind === "wait" ? 1 : 2, auto: !!auto, f: { kind: "", abroad: "", days: 3, a: 1, k: 0, s: 0, web: true } }; }
 function vWiz() {
-  const el = $("#v-wiz"), z = S.wiz, key = z.step + "|" + (z.step === 1 ? LLM.kind : "") + "|" + (z.step === 3 ? z.qi + JSON.stringify(quizList(z).map(x => z.q[x.k])) + LLM.kind + !!z.ask : z.step === 4 ? z.msg + z.err : ""); if (el.dataset.key === key && el.innerHTML) return; el.dataset.key = key;
+  const el = $("#v-wiz"), z = S.wiz, key = z.step + "|" + (z.step === 1 ? LLM.kind : "") + "|" + (z.step === 3 ? z.qi + JSON.stringify(quizList(z).map(x => z.q[x.k])) + LLM.kind + !!z.ask : z.step === 4 ? z.msg + z.err : ""); if (el.of === z && el.dataset.key === key && el.innerHTML) return; el.of = z; el.dataset.key = key;
   const head = `<ol class="steps">${(z.redo ? [] : ["AI 연결", "여행 정보", "취향", "일정"]).map((t, i) => `<li class="${i + 1 === z.step ? "on" : i + 1 < z.step ? "ok" : ""}"${i + 1 === z.step ? ' aria-current="step"' : ""}>${t}</li>`).join("")}</ol>`;
   const out = S.plans.length ? `<button class="linkbtn" data-act="wiz-quit">그만두기</button>` : `<button class="linkbtn" data-act="plan-import">받은 여행 열기</button> <button class="linkbtn" data-act="plan-example">예시 보기</button>`;
   if (z.step === 3) return vQuiz(el, head);
@@ -1406,7 +1406,7 @@ function vWiz() {
       ${t("home", "어디서 출발하나요. 비워 두어도 돼요", "서울")}<div class="f"><label for="wz-limit">모두 합친 예산. 원. 비워 두어도 돼요</label><input type="number" min="0" step="10000" id="wz-limit" data-wz="limit" value="${esc(f.limit || "")}"></div>
       <div class="f" id="wzWebRow"${LLM.web && LLM.kind === "claude" ? "" : " hidden"}><div class="cks"><label><input type="checkbox" id="wz-web" data-wz="web"${f.web ? " checked" : ""}> 웹에서 장소를 찾아 짜기. 더 오래 걸려요</label></div></div></details>
       <div class="addrow"><button type="submit" class="btn pri">다음. 취향 알려 주기</button></div></form><div class="wfoot">${out}</div>`;
-    $("#wzForm").onsubmit = e => { e.preventDefault(); if (wizMake(null)) { z.step = 3; z.qi = 0; render(); $("#main").scrollTop = 0; } }; return; }
+    $("#wzForm").onsubmit = e => { e.preventDefault(); const y = S.wiz; if (y && wizMake(null)) { y.step = 3; y.qi = 0; render(); $("#main").scrollTop = 0; } }; return; }
   el.innerHTML = head + (z.err ? `<h2>일정을 다 짜지 못했어요</h2><p>${esc(z.err)}</p><p class="muted">${esc(z.msg)}</p><div class="addrow"><button class="btn pri" data-act="wiz-again">이어서 짜기</button><button class="btn" data-act="wiz-open">여기까지로 시작하기</button><button class="btn" data-act="llm-set">AI 연결 바꾸기</button></div>`
     : `<h2>${esc(aiName())}가 일정을 짜고 있어요</h2><p>${esc(z.msg)}</p><div class="bar"><i style="width:${z.pct || 4}%"></i></div><p class="muted">장소를 찾느라 몇 분 걸릴 수 있어요. 이 화면을 닫지 말아 주세요.</p><div class="addrow"><button class="btn" data-act="wiz-open">짜 놓은 데까지 보기</button></div>`);
 }
