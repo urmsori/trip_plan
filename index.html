@@ -38,6 +38,19 @@ a{color:var(--link);text-underline-offset:2px}
 .btn.sm{padding:4px 12px;font-size:13px}
 .btn.bad{color:var(--bad)}
 .btn:disabled{opacity:.45;cursor:default}
+.job{display:flex;align-items:center;gap:12px;padding:10px 16px 12px;background:var(--ink);color:var(--bg);position:relative;overflow:hidden}
+.job>div{flex:1;min-width:0}.job b{display:block;font-size:15px;font-weight:600}.job p{margin:1px 0 0;font-size:13px;opacity:.85}
+.job .btn{background:transparent;border-color:currentColor;color:inherit;opacity:.95}.job .btn.pri{background:var(--bg);color:var(--ink)}
+.job .run,#v-wiz .bar.go{--w:0%}.job .run{position:absolute;left:0;right:0;bottom:0;height:4px;background:color-mix(in srgb,var(--bg) 25%,transparent)}
+.job .run i{display:block;height:100%;width:var(--w);background:var(--bg);transition:width .6s}
+.run,.bar.go{overflow:hidden}.bar.go{position:relative}.run::after,.bar.go::after{content:"";position:absolute;top:0;bottom:0;width:30%;background:linear-gradient(90deg,transparent,#6FA0FF,transparent);animation:sweep 1.6s linear infinite}
+@keyframes sweep{from{left:-30%}to{left:100%}}
+.spin{flex:none;width:20px;height:20px;border-radius:50%;border:3px solid color-mix(in srgb,currentColor 30%,transparent);border-top-color:currentColor;animation:spin 1s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(1turn)}}
+.dc.wait{opacity:.62}.dc.now::after{animation:pulse 1.1s ease-in-out infinite alternate;width:26px}@keyframes pulse{from{opacity:.2}to{opacity:1}}
+.jobday{display:flex;align-items:center;gap:12px;padding:14px 0 6px;font-weight:600}.jobday p{margin:0;font-weight:400;font-size:14px}
+.skel{height:58px;border-radius:14px;background:var(--wash);margin:10px 0;animation:pulse2 1.2s ease-in-out infinite alternate}@keyframes pulse2{from{opacity:.55}to{opacity:1}}
+.jobdays{list-style:none;margin:14px 0;padding:0}.jobdays li{display:flex;align-items:center;gap:10px;min-height:36px;color:var(--muted)}.jobdays li.fin,.jobdays li.now{color:var(--ink)}.jobdays li.now{font-weight:600}.jobdays li>span:last-child{margin-left:auto;font-size:13px}.jobdays .spin{width:15px;height:15px;border-width:2px}
 .linkbtn{border:0;background:none;padding:9px 4px;margin:-9px -4px;color:var(--link);font-size:13px;font-weight:500}
 main{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
 .view{display:none;padding:8px 16px 32px;max-width:760px;margin:0 auto}
@@ -72,6 +85,7 @@ th{font-weight:500;font-size:13px;color:var(--muted)}
     <button class="btn sm" id="editBtn" data-act="edit-mode" aria-pressed="false" hidden>일정 편집</button>
     <button class="btn sm" id="menuBtn" data-act="menu">메뉴</button>
   </header>
+  <div id="jobBar" class="job" role="status" hidden></div>
   <main id="main">
 
 <style>
@@ -696,9 +710,9 @@ function render() {
   if (sig && !$("#sheet").classList.contains("on")) { const el = $("#app").querySelector(sig); if (el && el !== document.activeElement) el.focus({ preventScroll: true }); }
 }
 function draw() {
-  const p = plan(); if (!p && !S.wiz && !S.loading) openWiz(true);
+  const p = plan(); if (!p && !S.wiz && !S.loading) openWiz(true); drawJob();
   const off = !!S.wiz || !p, can = !off && ["schedule", "prep", "check", "plan"].includes(S.tab), eb = $("#editBtn");
-  $("#undoBtn").hidden = !S.past.length || !(can ? S.edit : off && S.wiz && S.wiz.step < 3); eb.hidden = !can; eb.textContent = S.edit ? "편집 끝내기" : { schedule: "일정 편집", prep: "준비 편집", check: "제약 편집", plan: "계획 편집" }[S.tab]; eb.classList.toggle("pri", S.edit); eb.setAttribute("aria-pressed", S.edit); $("#planSel").hidden = off; $("#tabs").hidden = off; $("#menuBtn").hidden = off; $("#brand").hidden = !off; $("#brand").textContent = S.wiz && S.wiz.redo ? "취향과 제약 다시 정하기" : "새 계획";
+  $("#undoBtn").hidden = !S.past.length || !(can ? S.edit : off && S.wiz && S.wiz.step < 3); eb.hidden = !can || jobRun(p); eb.textContent = S.edit ? "편집 끝내기" : { schedule: "일정 편집", prep: "준비 편집", check: "제약 편집", plan: "계획 편집" }[S.tab]; eb.classList.toggle("pri", S.edit); eb.setAttribute("aria-pressed", S.edit); $("#planSel").hidden = off; $("#tabs").hidden = off; $("#menuBtn").hidden = off; $("#brand").hidden = !off; $("#brand").textContent = S.wiz && S.wiz.redo ? "취향과 제약 다시 정하기" : "새 계획";
   if (off) { for (const v of document.querySelectorAll(".view")) v.classList.toggle("on", v.id === "v-wiz"); if (S.wiz) vWiz(); else { $("#v-wiz").innerHTML = `<p class="muted">여행 계획을 불러오고 있어요.</p>`; $("#v-wiz").dataset.key = ""; } hotSnap(); return; }
   S.cur = p.id; useChat(p); if (S.day >= p.days.length) S.day = p.days.length - 1;
   const sel = $("#planSel"); sel.innerHTML = S.plans.map(q => `<option value="${esc(q.id)}"${q.id === p.id ? " selected" : ""}>${esc(q.name)}</option>`).join("") + `<option value="__new">새 계획 만들기</option>`;
@@ -713,6 +727,21 @@ function hotSnap() { if (window.claude && window.claude.hot && window.claude.hot
 const exBanner = p => p.sample ? `<div class="banner">예시 계획이에요. 위치는 대략 잡은 값이에요. <button class="linkbtn" data-act="sample-del">예시 모두 지우기</button></div>` : "";
 function issHtml(list) { return list.map(i => `<div class="iss ${i.sev === "제약" ? "c" : ""}">${esc(i.sev)} ${esc(i.msg)}</div>`).join(""); }
 
+// ───────── 일정 짜기는 화면과 따로 돈다. S.job이 지금 하는 일이고 어느 화면에서나 위에 보인다
+const jobRun = p => !!(S.job && S.job.run && (!p || S.job.id === p.id));
+const jobOf = (p, d) => !jobRun(p) || d.slots.length ? "" : (S.job.now || []).includes(d.date) ? "now" : S.job.one ? "" : "wait";
+const jobTime = () => { const n = Math.floor((Date.now() - S.job.t0) / 1000); return n < 60 ? n + "초 지남" : Math.floor(n / 60) + "분 " + n % 60 + "초 지남"; };
+const jobSpan = z => { const n = z.now || []; return n.length ? dayLabel(n[0]) + (n.length > 1 ? "부터 " + dayLabel(n[n.length - 1]) + "까지" : "") : ""; };
+function jobStart(z) { if (jobRun()) { toast("다른 일정을 짜고 있어요. 끝나면 다시 해 주세요"); return null; } const tok = {}; S.job = z; z.tok = tok; z.run = true; z.err = ""; z.t0 = Date.now(); S.filling = "job"; S.edit = false; S.addMode = false; S.addFor = null; try { if (LLM.kind !== "copy") navigator.wakeLock.request("screen").then(l => { if (z.tok === tok && z.run) z.lock = l; else l.release(); }, () => {}); } catch (e) {} return () => z.tok !== tok || !z.run; }
+function jobEnd(z, keep) { z.run = false; if (z.lock) { try { z.lock.release(); } catch (e) {} z.lock = null; } if (S.job === z) { S.filling = null; if (!keep) S.job = null; } }
+function jobStop() { const z = S.job; if (!z || !z.run) return; jobEnd(z, true); const q = S.plans.find(x => x.id === z.id), n = q ? q.days.filter(d => !d.slots.length).length : 0; z.stopped = true; z.err = "짠 날은 그대로 남아 있어요."; z.msg = "빈 날이 " + n + "일 남았어요."; if (z.one) S.job = null; render(); toast("일정 짜기를 멈췄어요"); }
+function drawJob() { const el = $("#jobBar"), z = S.job, q = z && S.plans.find(x => x.id === z.id); if (z && !q) jobEnd(z); const left = q ? q.days.filter(d => !d.slots.length).length : 0; if (z && q && !z.run && !left) S.job = null;
+  if (!S.job || S.wiz === z) { el.hidden = true; el.dataset.key = ""; return; } const n = q.days.length, other = q.id !== S.cur || S.wiz ? q.name + ". " : "", key = [z.run, z.msg, z.err, left, other].join("|"); el.hidden = false; if (el.dataset.key === key) return; el.dataset.key = key;
+  el.innerHTML = z.run ? `<span class="spin" aria-hidden="true"></span><div><b>${esc(other)}일정을 짜고 있어요</b><p>${z.one ? esc(jobSpan(z)) + ". " : `${n}일 가운데 ${n - left}일 끝. `}<span class="since" aria-live="off">${jobTime()}</span></p></div><button class="btn sm" data-act="job-stop">멈추기</button><div class="run" style="--w:${Math.round((n - left) / n * 100)}%"><i></i></div>`
+    : `<div><b>${esc(other)}${z.stopped ? "일정 짜기를 멈췄어요" : "일정을 다 짜지 못했어요"}</b><p>${esc(z.stopped ? "" : z.err + " ")}빈 날이 ${left}일 남았어요.</p></div><button class="btn sm pri" data-act="wiz-again">이어서 짜기</button><button class="btn sm" data-act="job-hide">닫기</button>`; }
+setInterval(() => { if (jobRun()) for (const e of document.querySelectorAll(".since")) e.textContent = jobTime(); }, 1000);
+addEventListener("beforeunload", e => { if (jobRun() && LLM.kind !== "copy") e.preventDefault(); });
+const JOBNO = ["edit-mode", "slot-edit", "opt-edit", "slot-add", "opt-add", "day-edit", "day-add", "day-fill", "fill-all", "premise-edit", "qz-again", "add-mode", "loc-all", "loc-one", "leg-edit", "plan-new"]; // 짜는 동안에는 겹치는 일을 받지 않는다
 const DAYC = ["#CC2F58", "#AE540A", "#177553", "#2862C4", "#6A49C9"];
 const dayColor = i => DAYC[((i % DAYC.length) + DAYC.length) % DAYC.length];
 function vSchedule(p, iss) {
@@ -720,12 +749,12 @@ function vSchedule(p, iss) {
   el.dataset.key = p.id + "/" + S.day;
   const chips = `<button class="dc all${S.day < 0 ? " on" : ""}" style="--c:#1F2430" data-act="day" data-i="-1"><b>전체</b><span>한눈에</span></button>` + p.days.map((d, i) => {
     const mine = iss.filter(x => x.date === d.date); const dot = mine.length ? `<i class="${mine.some(x => x.sev === "충돌") ? "" : "c"}"></i>` : "";
-    return `<button class="dc${i === S.day ? " on" : ""}" style="--c:${dayColor(i)}" data-act="day" data-i="${i}" aria-label="${esc(dayLabel(d.date))}"><b>${dateOf(d.date).getDate()}</b><span>${WD[wd(d.date)]}</span>${dot}</button>`; }).join("") + (S.edit && p.days.length && !isMeet(p) ? `<button class="dc plus" data-act="day-add" data-i="${p.days.length - 1}" aria-label="마지막에 하루 넣기" title="마지막에 하루 넣기"><b>+</b><span>하루</span></button>` : "");
+    return `<button class="dc${i === S.day ? " on" : ""} ${jobOf(p, d)}" style="--c:${dayColor(i)}" data-act="day" data-i="${i}" aria-label="${esc(dayLabel(d.date))}${{ now: ". 짜는 중", wait: ". 기다리는 중" }[jobOf(p, d)] || ""}"><b>${dateOf(d.date).getDate()}</b><span>${WD[wd(d.date)]}</span>${dot}</button>`; }).join("") + (S.edit && p.days.length && !isMeet(p) ? `<button class="dc plus" data-act="day-add" data-i="${p.days.length - 1}" aria-label="마지막에 하루 넣기" title="마지막에 하루 넣기"><b>+</b><span>하루</span></button>` : "");
   const ex = S.day < 0 ? exBanner(p) : "", exFoot = "";
   let body;
   if (S.day < 0 || !p.days.length) {
     body = ex + `<div class="dayhd"><b>한눈에 보기</b></div>` + (p.days.length ? `<table><tbody>` +
-      p.days.map((d, i) => `<tr><td class="num" style="white-space:nowrap"><button class="linkbtn" style="--c:${dayColor(i)};color:color-mix(in srgb,var(--c) var(--ctm),#fff);font:600 15px var(--num)" data-act="day" data-i="${i}">${esc(md(d.date))} ${WD[wd(d.date)]}</button></td><td><div>${d.slots.map(s => esc(s.title)).join(", ")}</div></td></tr>`).join("") + `</tbody></table>`
+      p.days.map((d, i) => `<tr><td class="num" style="white-space:nowrap"><button class="linkbtn" style="--c:${dayColor(i)};color:color-mix(in srgb,var(--c) var(--ctm),#fff);font:600 15px var(--num)" data-act="day" data-i="${i}">${esc(md(d.date))} ${WD[wd(d.date)]}</button></td><td><div>${d.slots.map(s => esc(s.title)).join(", ") || ({ now: "짜고 있어요", wait: `<span class="muted">아직 기다리는 중</span>` }[jobOf(p, d)] || "")}</div></td></tr>`).join("") + `</tbody></table>`
       : `<p class="muted">날짜가 없어요. 여행 날짜를 넣으면 날짜별 일정표가 생겨요.</p><div class="addrow"><button class="btn pri" data-act="premise-edit">여행 날짜 넣기</button></div>`) + `<p class="foot">${exFoot}<span id="mapNote"></span></p>`;
   } else {
     const d = p.days[S.day];
@@ -757,7 +786,7 @@ function vSchedule(p, iss) {
     body = ex + `<div class="dayhd">${S.edit ? `<button class="ed in" data-act="day-edit"><b>${esc(md(d.date))} <span class="wk">${WD[wd(d.date)]}요일</span></b></button>`
         : `<b>${esc(md(d.date))} <span class="wk">${WD[wd(d.date)]}요일</span></b>`}</div>
       ${locLine(Object.assign(noPos(p, d.date), { day: d.date }))}${S.edit ? "" : weather(p, d)}
-      ${d.slots.length ? "" : `<p class="muted">아직 일정이 없어요.</p><div class="addrow" style="margin-bottom:12px"><button class="btn pri" data-act="day-fill"${S.filling ? " disabled" : ""}>${S.filling === d.date ? "짜고 있어요" : "이 날을 AI로 짜기"}</button>${p.days.filter(x => !x.slots.length).length > 1 ? `<button class="btn" data-act="fill-all"${S.filling ? " disabled" : ""}>빈 날 ${p.days.filter(x => !x.slots.length).length}일 모두 AI로 짜기</button>` : ""}${S.edit ? "" : `<button class="btn" data-act="slot-add">직접 넣기</button>`}</div>`}
+      ${d.slots.length ? "" : jobOf(p, d) === "now" ? `<div class="jobday"><span class="spin" aria-hidden="true"></span><div>이 날을 짜고 있어요<p class="muted">다 되면 여기에 바로 나와요</p></div></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>` : jobOf(p, d) ? `<div class="jobday"><div>다음 차례예요<p class="muted">앞의 날을 다 짜면 이 날을 짜요</p></div></div>` : `<p class="muted">아직 일정이 없어요.</p><div class="addrow" style="margin-bottom:12px"><button class="btn pri" data-act="day-fill"${S.filling ? " disabled" : ""}>이 날을 AI로 짜기</button>${p.days.filter(x => !x.slots.length).length > 1 ? `<button class="btn" data-act="fill-all"${S.filling ? " disabled" : ""}>빈 날 ${p.days.filter(x => !x.slots.length).length}일 모두 AI로 짜기</button>` : ""}${S.edit ? "" : `<button class="btn" data-act="slot-add">직접 넣기</button>`}</div>`}
       <ol class="stops">${stops}</ol>
       <div class="addrow">${S.edit ? `<button class="btn" data-act="slot-add">일정 넣기</button>` : ""}${dir ? `<a class="btn" style="text-decoration:none;color:inherit" href="${esc(dir)}" target="_blank" rel="noopener">구글 지도에서 동선 열기</a>` : ""}${S.edit ? `<button class="btn" data-act="day-ways">이 날의 이동 수단</button>` : ""}</div>${LL.length ? `<p class="muted small" id="moveSum">이 날 이동은 모두 약 ${minText(LL.reduce((a, l) => a + l.min, 0))}. ${wayText(Object.keys(MODE).filter(k => LL.some(l => l.by.includes(k))))}${d.ways ? ". 이 날만 따로 정함" : ""}</p>` : ""}
       <p class="foot">${exFoot}<span id="mapNote"></span></p>`;
@@ -808,7 +837,7 @@ function vChat(p) {
   log.scrollTop = log.scrollHeight;
   const d = p.days[Math.max(0, S.day)];
   $("#quick").innerHTML = ["제약에 걸린 자리를 바꿔 줘", d ? dayLabel(d.date) + " 저녁 옵션을 더 넣어 줘" : "", "내 취향에서 제약으로 넣을 것을 추천해 줘", "빠진 것이 있는지 봐 줘"].filter(Boolean).map(t => `<button class="btn sm" data-act="quick">${esc(t)}</button>`).join("");
-  $("#chatSend").disabled = S.busy; const log2 = S.chat.length ? `<button class="linkbtn" data-act="chat-clear">대화 지우기</button>` : "";
+  $("#chatSend").disabled = S.busy || jobRun(); $("#chatSend").textContent = jobRun() ? "짜는 중" : "보내기"; const log2 = S.chat.length ? `<button class="linkbtn" data-act="chat-clear">대화 지우기</button>` : "";
   $("#llmState").innerHTML = `${llmLine()} <button class="linkbtn" data-act="llm-set">${LLM.kind === "none" ? "연결하기" : "AI 연결"}</button> ${log2}`;
 }
 
@@ -1173,7 +1202,7 @@ const JOB = LS + ".job"; // 답을 기다리는 질문. 화면이 새로 열리�
 function resumeJob() { let j = null; try { j = JSON.parse(localStorage.getItem(JOB) || "null"); localStorage.removeItem(JOB); } catch (e) {} if (!j || LLM.kind !== "copy" || Date.now() - j.at > 864e5) return false;
   if (j.t === "wiz") { S.wiz = j.wiz; delete S.wiz.ask; LLM.back = true; render(); quizMore(); return true; }
   const p = S.plans.find(x => x.id === j.id); if (!p) return false; S.cur = p.id; LLM.back = true;
-  if (j.t === "draft") { S.wiz = { qi: 0, q: {}, f: {}, step: 4, id: p.id, web: false, msg: "", err: "" }; render(); draft(); return true; }
+  if (j.t === "draft") { S.tab = "schedule"; draft({ id: p.id, web: false, msg: "", err: "" }); return true; }
   if (j.t === "day") { const i = p.days.findIndex(d => d.date === j.date); if (i < 0) return false; S.day = i; S.tab = "schedule"; fillOne(p, j.date); return true; }
   if (j.t === "chat") { S.chat = j.chat || []; S.day = j.day; S.tab = "chat"; sendChat(j.text); return true; } return false; }
 function copyAsk(prompt) { const job = LLM.job, again = LLM.back; LLM.job = null; LLM.back = false; try { if (job) localStorage.setItem(JOB, JSON.stringify({ ...job, at: Date.now() })); else localStorage.removeItem(JOB); } catch (e) {} return new Promise((ok, no) => {
@@ -1496,7 +1525,7 @@ document.addEventListener("input", e => { const t = e.target; if (t.dataset && t
 // ───────── 처음 시작: AI 연결, 여행 정보, 취향, 초안 짜기
 function openWiz(auto) { S.edit = false; S.wiz = { qi: 0, q: {}, step: LLM.kind === "none" || LLM.kind === "wait" ? 1 : 2, auto: !!auto, f: { kind: "", abroad: "", days: 3, a: 1, k: 0, s: 0, web: true } }; }
 function vWiz() {
-  const el = $("#v-wiz"), z = S.wiz, key = z.step + "|" + (z.step === 1 ? LLM.kind : "") + "|" + (z.step === 3 ? z.qi + JSON.stringify(quizList(z).map(x => z.q[x.k])) + LLM.kind + !!z.ask : z.step === 4 ? z.msg + z.err : ""); if (el.of === z && el.dataset.key === key && el.innerHTML) return; el.of = z; el.dataset.key = key;
+  const el = $("#v-wiz"), z = S.wiz, key = z.step + "|" + (z.step === 1 ? LLM.kind : "") + "|" + (z.step === 3 ? z.qi + JSON.stringify(quizList(z).map(x => z.q[x.k])) + LLM.kind + !!z.ask : z.step === 4 ? [z.msg, z.err, z.run, z.pct, (S.plans.find(x => x.id === z.id) || { days: [] }).days.filter(d => d.slots.length).length].join("|") : ""); if (el.of === z && el.dataset.key === key && el.innerHTML) return; el.of = z; el.dataset.key = key;
   const head = `<ol class="steps">${(z.redo ? [] : ["AI 연결", "기본 정보", "취향", "일정"]).map((t, i) => `<li class="${i + 1 === z.step ? "on" : i + 1 < z.step ? "ok" : ""}"${i + 1 === z.step ? ' aria-current="step"' : ""}>${t}</li>`).join("")}</ol>`;
   const out = S.plans.length ? `<button class="linkbtn" data-act="wiz-quit">그만두기</button>` : `<button class="linkbtn" data-act="plan-import">받은 계획 열기</button> <button class="linkbtn" data-act="plan-example">예시 보기</button>`;
   if (z.step === 3) return vQuiz(el, head);
@@ -1511,8 +1540,9 @@ function vWiz() {
       <div class="f" id="wzWebRow"${LLM.web && LLM.kind === "claude" ? "" : " hidden"}><div class="cks"><label><input type="checkbox" id="wz-web" data-wz="web"${f.web ? " checked" : ""}> 웹에서 장소를 찾아 짜기. 더 오래 걸려요</label></div></div></details>
       <div class="addrow"><button type="submit" class="btn pri">다음. 취향 알려 주기</button></div></form><div class="wfoot">${out}</div>`;
     $("#wzForm").onsubmit = e => { e.preventDefault(); const y = S.wiz; if (y && wizMake(null)) { y.step = 3; y.qi = 0; render(); $("#main").scrollTop = 0; } }; return; }
-  el.innerHTML = head + (z.err ? `<h2>일정을 다 짜지 못했어요</h2><p>${esc(z.err)}</p><p class="muted">${esc(z.msg)}</p><div class="addrow"><button class="btn pri" data-act="wiz-again">이어서 짜기</button><button class="btn" data-act="wiz-open">여기까지로 시작하기</button><button class="btn" data-act="llm-set">AI 연결 바꾸기</button></div>`
-    : `<h2>${esc(aiName())}가 일정을 짜고 있어요</h2><p>${esc(z.msg)}</p><div class="bar"><i style="width:${z.pct || 4}%"></i></div><p class="muted">장소를 찾느라 몇 분 걸릴 수 있어요. 이 화면을 닫지 말아 주세요.</p><div class="addrow"><button class="btn" data-act="wiz-open">짜 놓은 데까지 보기</button></div>`);
+  const q = S.plans.find(x => x.id === z.id), D = q ? q.days : [], done = D.filter(d => d.slots.length).length;
+  el.innerHTML = head + (z.err ? `<h2>${z.stopped ? "일정 짜기를 멈췄어요" : "일정을 다 짜지 못했어요"}</h2><p>${esc(z.err)}</p><p class="muted">${esc(z.msg)}</p><div class="addrow"><button class="btn pri" data-act="wiz-again">이어서 짜기</button><button class="btn" data-act="wiz-open">여기까지로 시작하기</button><button class="btn" data-act="llm-set">AI 연결 바꾸기</button></div>`
+    : `<h2 style="display:flex;align-items:center;gap:10px"><span class="spin" aria-hidden="true"></span>${esc(aiName())}가 일정을 짜고 있어요</h2><p>${esc(z.msg)}. <span class="muted since">${S.job ? jobTime() : ""}</span></p><div class="bar go"><i style="width:${z.pct || 4}%"></i></div>${D.length > 1 && D.length < 15 ? `<ol class="jobdays">${D.map(d => { const k = jobOf(q, d); return `<li class="${d.slots.length ? "fin" : k}"><span>${esc(dayLabel(d.date))}</span><span>${d.slots.length ? "다 짰어요" : k === "now" ? `<span class="spin" aria-hidden="true"></span> 짜는 중` : "기다리는 중"}</span></li>`; }).join("")}</ol>` : ""}<p class="muted">몇 분 걸릴 수 있어요. 앱을 닫으면 멈추지만 짠 날은 남아요.</p>${done ? `<div class="addrow"><button class="btn" data-act="wiz-open">짠 ${done}일 먼저 보기</button></div><p class="muted small">보는 동안에도 나머지를 계속 짜요.</p>` : ""}<div class="wfoot"><button class="linkbtn" data-act="job-stop">멈추기</button></div>`);
 }
 document.addEventListener("input", e => { const t = e.target; if (t.dataset && t.dataset.wz && S.wiz) S.wiz.f[t.dataset.wz] = t.type === "checkbox" ? t.checked : t.value; const f = S.wiz && S.wiz.f; if (!f || !t.dataset) return; if (["from", "to"].includes(t.dataset.wz)) f.own = true; if (t.dataset.wz === "kind" && f.meet && !f.own) { [f.from, f.to] = KIND[f.kind || "meet"].w; $("#wz-from").value = f.from; $("#wz-to").value = f.to; } });
 function wizMake(ai) { // ai가 null이면 빠진 것이 있는지만 본다
@@ -1522,15 +1552,14 @@ function wizMake(ai) { // ai가 null이면 빠진 것이 있는지만 본다
   if (!f.start) p.todo.push({ text: f.meet ? "만날 날짜 정하기. 지금은 한 주 뒤로 잡아 둠" : "여행 날짜 정하기. 지금은 한 달 뒤로 잡아 둠", done: false, before: null }); rebuildDays(p); basics(p); quizApply(p, S.wiz.q, { a: nums[0], k: nums[1], s: nums[2] }); S.plans.push(p); S.cur = p.id; S.day = 0; S.focus = null; S.chat = []; S.undo = null; persist(p);
   if (!ai) { S.wiz = null; location.hash = "schedule"; S.tab = "schedule"; render(); toast("계획을 만들었어요"); return; }
   S.wiz = { ...S.wiz, step: 4, id: p.id, web: !!f.web, msg: "시작하고 있어요", err: "" }; render(); draft(); }
-async function draft() { // 며칠씩 나누어 짠다. 멈추면 빈 날부터 이어서 짠다
-  const z = S.wiz, live = () => S.wiz === z && !z.quit; if (!z) return; z.err = ""; const size = LLM.kind === "copy" ? 60 : 3;
-  for (;;) { const p = S.plans.find(x => x.id === z.id); if (!p) return; const left = p.days.filter(d => !d.slots.length).map(d => d.date); if (!left.length) break;
-    const now = left.slice(0, size), total = p.days.length; z.msg = dayLabel(now[0]) + (now.length > 1 ? "부터 " + dayLabel(now[now.length - 1]) + "까지 짜고 있어요" : " 하루를 짜고 있어요"); z.pct = Math.max(4, Math.round((total - left.length) / total * 100)); if (live()) render();
-    LLM.job = { t: "draft", id: p.id }; let bad = ""; try { bad = await fillDays(p.id, now, "", z.web, left.length === total); } catch (e) { bad = llmError(e); }
-    const q = S.plans.find(x => x.id === z.id); if (!q) return; if (!bad && q.days.filter(d => !d.slots.length).length >= left.length) bad = "답에서 일정을 찾지 못했어요. 한 번 더 해 보거나 다른 모델을 골라 보세요."; if (bad) { z.err = bad; z.msg = "빈 날이 " + q.days.filter(d => !d.slots.length).length + "일 남았어요."; if (live()) render(); return; }
-    if (!live()) return; }
-  if (live()) { S.wiz = null; S.day = 0; location.hash = "schedule"; S.tab = "schedule"; render(); toast("일정을 다 짰어요"); } }
-async function fillDays(id, dates, want, web, first) {
+async function draft(z = S.wiz || S.job) { // 며칠씩 나누어 짠다. 멈추면 빈 날부터 이어서 짠다
+  if (!z || !z.id) return; const live = () => S.wiz === z, dead = jobStart(z); if (!dead) return; z.stopped = false; const size = LLM.kind === "copy" ? 60 : 3;
+  for (;;) { const p = S.plans.find(x => x.id === z.id); if (!p) { jobEnd(z); return render(); } const left = p.days.filter(d => !d.slots.length).map(d => d.date); if (!left.length) break;
+    const now = left.slice(0, size), total = p.days.length; z.now = now; z.msg = jobSpan(z) + " 짜고 있어요"; z.pct = Math.max(4, Math.round((total - left.length) / total * 100)); render();
+    LLM.job = { t: "draft", id: p.id }; let bad = ""; try { bad = await fillDays(p.id, now, "", z.web, left.length === total, dead); } catch (e) { bad = llmError(e); } if (dead()) return;
+    const q = S.plans.find(x => x.id === z.id); if (!q) { jobEnd(z); return render(); } const n = q.days.filter(d => !d.slots.length).length; if (!bad && n >= left.length) bad = "답에서 일정을 찾지 못했어요. 한 번 더 해 보거나 다른 모델을 골라 보세요."; if (bad) { z.err = bad; z.msg = "빈 날이 " + n + "일 남았어요."; jobEnd(z, true); return render(); } }
+  const was = live(), q = S.plans.find(x => x.id === z.id); jobEnd(z); if (was) { S.wiz = null; S.day = 0; location.hash = "schedule"; S.tab = "schedule"; } render(); toast(was || !q || q.id === S.cur ? "일정을 다 짰어요" : q.name + " 일정을 다 짰어요"); }
+async function fillDays(id, dates, want, web, first, dead) {
   const p = S.plans.find(x => x.id === id); const prompt = RULES + "\n\n여행 계획:\n" + JSON.stringify(brief(p)) + `\n\n사용자: 이 여행의 초안을 짜 줘. ${want ? "내가 바라는 것은 이거야. " + want + "\n" : ""}지금은 이 날짜만 채워라. ${dates.join(", ")}
 ${isMeet(p) ? `- ${winText(p)}만 만난다. 그 시간에 맞는 만큼만 add_slot을 하나에서 넷 쓰고 칸마다 until을 적는다. 첫 칸은 찾기 쉬운 만나는 곳이고, 마지막 칸은 ${p.to}까지 끝난다. 이동 시간을 빼고 짠다. home이 있으면 모두 오기 편한 자리를 고른다. 묵는 곳은 넣지 않는다. add_slot에 "options":[...]를 함께 넣는다. 옵션의 모양은 add_option의 option과 같다.` : `- 날마다 add_slot을 ${KIND[kindOfTrip(p)].few || "세 개에서 다섯"} 개 쓴다. 묵는 곳이 바뀌는 날에는 시각을 ""로 둔 "묵는 곳" 칸을 하나 더 넣고 숙소 후보를 옵션으로 넣는다. 첫날에는 꼭 넣는다. add_slot에 "options":[...]를 함께 넣는다. 옵션의 모양은 add_option의 option과 같다.`}
 - 식사와 카페 칸에는 옵션을 둘이나 셋, 나머지 칸에는 하나나 둘 넣는다. 모든 장소에 lat과 lng를 넣는다. 하나도 빠뜨리지 않는다.
@@ -1538,10 +1567,10 @@ ${isMeet(p) ? `- ${winText(p)}만 만난다. 그 시간에 맞는 만큼만 add_
 - 옵션마다 by와 mins를 적고, 대중교통이면 way도 적는다.
 - 이 계획의 종류에 맞춘다. ${p.guess && p.guess.includes("kind") ? "종류는 여행지와 취향을 보고 네가 정한다" : KIND[kindOfTrip(p)].hint}
 ${first ? (p.guess ? "- 여행지를 보고 " + p.guess + "를 set_premise로 정한다.\n" : "") + "- must에 적힌 것은 꼭 넣고 tastes와 constraints를 지킨다. set_budget으로 항목별 예산을 어림해 넣고, 내가 정해야 할 일을 todo에 넣고, 아직 없는 제약 가운데 이 구성과 취향에 맞는 것을 suggest_constraint로 추천한다. 요일마다 여는 시각이나 들어가는 조건이 다른 장소는 set_note로 요일 순서대로 한 줄씩 적는다.\n" + (isMeet(p) ? "" : "- 첫날은 home에서 떠나 여행지에 닿기까지, 마지막 날은 여행지에서 떠나기까지의 이동도 칸으로 넣는다. 모르는 편의 시각은 어림해 넣고 확인할 일을 todo에 적는다.\n") : ""}- reply는 한 문장으로 쓴다.`;
-  const r = await ask(prompt, web && LLM.kind === "claude"), j = parseJson(r.text || "") || { ops: salvage(r.text || "") }, q = S.plans.find(x => x.id === id); if (!q) return ""; const ch = applyOps(q, j.ops); if (!ch.length) return "답을 읽지 못했어요. 한 번 더 해 보거나 다른 모델을 골라 보세요."; persist(q); if (LLM.kind !== "copy" && noPos(q).some(x => dates.includes(x.d.date))) { const z = S.wiz; if (z && z.step === 4) { z.msg = "빠진 위치를 다시 받고 있어요"; render(); } await locate(id, new Set(noPos(q).filter(x => dates.includes(x.d.date)).map(x => x.o.id))); } return ""; }
+  const r = await ask(prompt, web && LLM.kind === "claude"), j = parseJson(r.text || "") || { ops: salvage(r.text || "") }, q = S.plans.find(x => x.id === id); if (!q || (dead && dead())) return ""; const ch = applyOps(q, j.ops); if (!ch.length) return "답을 읽지 못했어요. 한 번 더 해 보거나 다른 모델을 골라 보세요."; persist(q); if (LLM.kind !== "copy" && noPos(q).some(x => dates.includes(x.d.date))) { if (S.job) S.job.msg = "빠진 위치를 다시 받고 있어요"; render(); await locate(id, new Set(noPos(q).filter(x => dates.includes(x.d.date)).map(x => x.o.id))); } return ""; }
 function salvage(t) { // 답이 중간에 끊겨도 온전한 것까지는 살린다
   const i = t.indexOf('"ops"'), out = []; if (i < 0) return out; let d = 0, s = -1, q = false, x = false; for (let k = t.indexOf("[", i) + 1; k < t.length; k++) { const c = t[k]; if (q) { if (x) x = false; else if (c === "\\") x = true; else if (c === '"') q = false; continue; } if (c === '"') q = true; else if (c === "{") { if (!d++) s = k; } else if (c === "}") { if (!--d) { try { out.push(JSON.parse(t.slice(s, k + 1))); } catch (e) {} } } else if (c === "]" && !d) break; } return out; }
-async function fillOne(p, date) { if (S.filling) return; if (!await llmReady(() => fillOne(plan(), date))) return; S.filling = date; render(); LLM.job = { t: "day", id: p.id, date }; let bad = ""; try { bad = await fillDays(p.id, [date], "", LLM.web, false); } catch (e) { bad = llmError(e); } S.filling = null; render(); toast(bad || dayLabel(date) + " 일정을 짰어요", !bad); }
+async function fillOne(p, date) { if (S.filling) return; if (!await llmReady(() => fillOne(plan(), date))) return; const z = { id: p.id, one: true, now: [date], msg: "" }, dead = jobStart(z); if (!dead) return; render(); LLM.job = { t: "day", id: p.id, date }; let bad = ""; try { bad = await fillDays(p.id, [date], "", LLM.web, false, dead); } catch (e) { bad = llmError(e); } if (dead()) return; jobEnd(z); render(); toast(bad || dayLabel(date) + " 일정을 짰어요", !bad); }
 function brief(p) { // AI에게 주는 계획. 위치는 빼고 줄인다
   return { name: p.name, meet_only: isMeet(p) || undefined, from: isMeet(p) ? p.from : undefined, to: isMeet(p) ? p.to : undefined, home: p.home || undefined, people: { adults: p.party.a, kids: p.party.k, seniors: p.party.s, who: p.party.who || undefined }, dest: p.dest, start: p.start, end: p.end, limit: p.limit, ways: waysOf(p), must: p.must, tastes: p.tastes,
     constraints: p.cons.map(c => ({ type: c.type, on: c.on, value: c.value, text: c.text })), budget: p.budget, todo: p.todo, pack: p.pack.map(x => ({ text: x.text, cat: x.cat, done: x.done || undefined })), trip_type: p.guess && p.guess.includes("kind") ? undefined : KIND[kindOfTrip(p)].name, abroad: p.guess && p.guess.includes("abroad") ? undefined : !!p.abroad, today: today(), notes: p.notes,
@@ -1611,7 +1640,7 @@ function applyOps(p, ops) {
   stampMins(p); return ch;
 }
 async function sendChat(text) {
-  const p = plan(); text = (text || "").trim(); if (!text || S.busy) return;
+  const p = plan(); text = (text || "").trim(); if (!text || S.busy) return; if (jobRun()) return toast("일정을 다 짠 뒤에 보낼 수 있어요");
   if (!await llmReady(() => sendChat(text))) { $("#chatIn").value = text; return; }
   S.chat.push({ role: "user", text }); S.busy = true; render(); const cid = S.chat;
   const hist = S.chat.slice(-9, -1).map(m => (m.role === "user" ? "사용자: " : "너: ") + m.text).join("\n");
@@ -1656,14 +1685,15 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b) return; const p = plan(), a = b.dataset.act;
   if (a === "li-clear" && ["todo", "pack"].includes(b.dataset.k)) { p[b.dataset.k] = []; return changed(p, LISTS[b.dataset.k] + "을 모두 지웠어요"); }
   if (a === "plan-copy") { const q = S.plans.find(x => x.id === b.dataset.id); if (!q) return; const c = clone(q); c.id = "p" + Date.now().toString(36); c.name = q.name + " 복사"; delete c.example; delete c.sample; S.plans.push(c); S.cur = c.id; closeSheet(true); return changed(c, "복사했어요"); }
-  if (a === "menu") return menu(); if (a === "undo-all") return undoAll(); if (a === "plan-new") return newPlan(); if (a === "plan-import") return importPlan();
+  if (a === "menu") return menu(); if (a === "undo-all") return undoAll(); if (a === "plan-new" && !jobRun()) return newPlan(); if (a === "plan-import") return importPlan();
   if (a === "llm-set") return llmSettings(); if (a === "sample-del") return delSamples();
   if (a === "plan-del") { const x = S.plans.find(q => q.id === b.dataset.id); delPlan(b.dataset.id); render(); if (S.plans.length) planList(); else closeSheet(true); toast(x.name + " 계획을 지웠어요", true); return; }
   if (a === "plan-edit") { const x = S.plans.find(q => q.id === b.dataset.id); S.cur = x.id; S.day = 0; S.focus = null; closeSheet(true); render(); return editPremise(x, false); }
   if (a === "wz-meet") { const f = S.wiz.f; f.meet = b.dataset.v; f.kind = ""; if (f.meet) { f.from = f.from || "14:00"; f.to = f.to || "17:00"; if (+f.a === 1) f.a = 2; } $("#v-wiz").dataset.key = ""; render(); const n = $(`[data-act=wz-meet][data-v="${f.meet}"]`); if (n) n.focus(); return; }
   if (a === "wiz-quit") { S.wiz = null; return render(); } if (a === "wiz-ai") { S.wiz.step = 1; $("#v-wiz").dataset.key = ""; return render(); } if (a === "wiz-skip") { S.wiz.step = 2; return render(); }
-  if (a.startsWith("qz-") && a !== "qz-again") return quizAct(a, b); if (a === "wiz-empty") return wizMake(false); if (a === "wiz-again") { const z = S.wiz; if (LLM.kind === "none") return llmSettings(() => draft()); z.err = ""; render(); return void draft(); }
-  if (a === "wiz-open") { if (S.wiz) S.wiz.quit = true; S.wiz = null; location.hash = "schedule"; S.tab = "schedule"; return render(); }
+  if (a.startsWith("qz-") && a !== "qz-again") return quizAct(a, b); if (a === "wiz-empty") return wizMake(false); if (a === "wiz-again") { const z = S.wiz && S.wiz.step === 4 ? S.wiz : S.job; if (!z) return; if (LLM.kind === "none") return llmSettings(() => draft(z)); return void draft(z); }
+  if (a === "job-stop") return jobStop(); if (a === "job-hide") { S.job = null; return render(); } if (JOBNO.includes(a) && jobRun(a === "plan-new" || /fill|loc-/.test(a) ? null : p)) return toast("일정을 다 짠 뒤에 할 수 있어요");
+  if (a === "wiz-open") { if (S.job && !S.job.run) S.job = null; S.wiz = null; location.hash = "schedule"; S.tab = "schedule"; return render(); }
   if (a === "plan-example") { S.wiz = null; S.plans = clone(SEED).map(q => normalize({ ...q, sample: true })); S.cur = S.plans[0].id; S.day = -1; S.edit = false; S.past = []; S.gone.clear(); resnap(); saveLocal(); location.hash = "schedule"; route(); return; }
   if (!p) return; const d = p.days[Math.max(0, S.day)];
   if (a === "leg-edit") return editLeg(p, b.dataset.slot, b.dataset.opt); if (a === "day-ways") return editDayWays(p, p.days[S.day]);
@@ -1707,7 +1737,7 @@ document.addEventListener("click", e => {
   else if (a === "chat-clear") { S.chat = []; S.undo = null; S.busy = false; render(); }
   else if (a === "qz-again") quizAgain(p);
   else if (a === "day-fill") fillOne(p, d.date);
-  else if (a === "fill-all") { const go = async () => { if (!await llmReady(go)) return; S.edit = false; S.wiz = { qi: 0, q: {}, f: {}, step: 4, id: plan().id, web: LLM.web, msg: "", err: "" }; render(); draft(); }; go(); }
+  else if (a === "fill-all") { const go = async () => { if (!await llmReady(go)) return; S.edit = false; draft({ id: plan().id, web: LLM.web, msg: "", err: "" }); }; go(); }
   else if (a === "premise-edit") editPremise(p, false);
   else if (a === "li-edit") editItem(p, b.dataset.k, Number(b.dataset.i));
   else if (a === "li-del") { p[b.dataset.k].splice(Number(b.dataset.i), 1); changed(p, LISTS[b.dataset.k] + "에서 지웠어요"); }
@@ -1719,7 +1749,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target, p = plan();
-  if (t.id === "planSel" && t.value === "__new") { t.value = S.cur; newPlan(); }
+  if (t.id === "planSel" && t.value === "__new") { t.value = S.cur; if (jobRun()) toast("일정을 다 짠 뒤에 할 수 있어요"); else newPlan(); }
   else if (t.id === "planSel") { S.cur = t.value; S.focus = null; S.day = Math.min(Math.max(0, S.day), plan().days.length - 1); S.busy = false; S.undo = null; S.addMode = false; S.addFor = null; saveLocal(); render(); }
   else if (t.dataset.conon) { const c = p.cons.find(x => x.id === t.dataset.conon); c.on = t.checked; changed(p); }
   else if (t.dataset.ck) { p[t.dataset.ck][Number(t.dataset.i)].done = t.checked; changed(p); }
