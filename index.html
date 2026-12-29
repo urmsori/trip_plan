@@ -561,7 +561,7 @@ function undoAll() { if (S.past.length) { step(S.past, S.future); toast("되돌�
 function redoAll() { if (S.future.length) { step(S.future, S.past); toast("다시 했어요"); } else toast("다시 할 것이 없어요"); }
 function persist(p, quiet) {
   if (p.example) { for (const q of S.plans) if (q.example) { delete q.example; if (q !== p) persist(q, true); } }
-  if (!quiet) { if (p.sample && pack(p) !== snap.get(p.id)) delete p.sample; remember(p); } // 손댄 예시는 내 계획이 된다
+  if (!quiet) { tidy(p); if (p.sample && pack(p) !== snap.get(p.id)) delete p.sample; remember(p); } // 손댄 예시는 내 계획이 된다
   p.rev = Date.now(); const kept = saveLocal();
   if (!DB) { if (kept) setSave("이 브라우저에 저장됨"); return; }
   setSave("저장 중"); S.dirty.add(p.id); clearTimeout(timers[p.id]);
