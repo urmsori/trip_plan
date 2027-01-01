@@ -729,6 +729,15 @@ function draw() {
   hotSnap();
 }
 function hotSnap() { if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => ({ cur: S.cur, day: S.day, tab: S.tab, wiz: S.wiz && S.wiz.step < 4 ? S.wiz : null })); }
+// ───────── 예시. 여행 셋과 약속 하나
+function meetSample() { const d = new Date(); d.setDate(d.getDate() + 7 + (6 - d.getDay() + 7) % 7); const at = fmtDate(d), p = normalize({ id: "p-meet", name: "서촌 친구 모임", dest: "서울 경복궁역", start: at, end: at, kind: "friends", from: "11:00", to: "16:00", days: [{ date: at, title: "", slots: [] }] });
+  const S4 = [["11:00", "12:20", "궁 산책", [["경복궁", 37.5796, 126.977, "넓게 걷고 사진 찍기"], ["국립현대미술관 서울", 37.5786, 126.98, "비가 오면 실내로"]]], ["12:40", "13:50", "점심", [["통인시장", 37.5807, 126.97, "여러 가지를 조금씩"]]], ["14:10", "15:40", "골목 구경과 카페", [["서촌 골목", 37.5795, 126.971, "마음에 드는 카페에 들르기"], ["북촌한옥마을", 37.5826, 126.983, "한옥 골목 걷기"]]]];
+  applyOps(p, S4.map(([time, until, title, os]) => ({ op: "add_slot", date: at, time, until, title, options: os.map(([name, lat, lng, memo]) => ({ name, lat, lng, memo })) }))); return p; }
+const samples = () => [...clone(SEED).map(q => normalize({ ...q })), meetSample()];
+function sampleSheet() { const L = samples(), have = q => S.plans.find(x => x.sample && (x.of === q.id || x.id === q.id));
+  openSheet("예시 넣기", [{ type: "html", html: `<p class="muted" style="margin-top:0">고른 예시가 내 계획에 더해져요. 만들어 둔 계획은 그대로 있어요. 고쳐서 내 계획으로 써도 돼요.</p>` + L.map((q, i) => `<div class="trow"><button type="button" class="go" data-act="sample-add" data-i="${i}"><b>${esc(q.name)}</b><span class="small muted">${isMeet(q) ? "약속" : "여행"}. ${q.days.length > 1 ? q.days.length + "일. " : esc(winText(q)) + ". "}일정 ${q.days.reduce((n, d) => n + d.slots.length, 0)}개${have(q) ? ". 이미 넣었어요" : ""}</span></button></div>`).join("") }], null, []); }
+function sampleAdd(i) { const q = samples()[i]; if (!q) return; const old = S.plans.find(x => x.sample && (x.of === q.id || x.id === q.id)); let c = old; if (!old) { c = q; c.of = q.id; c.id = "p" + Date.now().toString(36); c.sample = true; delete c.example; S.plans.push(c); }
+  S.wiz = null; S.cur = c.id; S.day = c.days.length > 1 ? -1 : 0; S.edit = false; S.focus = null; closeSheet(true); resnap(); if (!old) persist(c, true); S.tab = "schedule"; location.hash = "schedule"; render(); $("#main").scrollTop = 0; toast(old ? "이미 넣은 예시를 열었어요" : "예시를 넣었어요"); }
 const exBanner = p => p.sample ? `<div class="banner">예시 계획이에요. 위치는 대략 잡은 값이에요. <button class="linkbtn" data-act="sample-del">예시 모두 지우기</button></div>` : "";
 function issHtml(list) { return list.map(i => `<div class="iss ${i.sev === "제약" ? "c" : ""}">${esc(i.sev)} ${esc(i.msg)}</div>`).join(""); }
 
@@ -1574,7 +1583,7 @@ function openWiz(auto) { S.edit = false; S.wiz = { qi: 0, q: {}, step: LLM.kind 
 function vWiz() {
   const el = $("#v-wiz"), z = S.wiz, key = z.step + "|" + (z.step === 1 ? LLM.kind : "") + "|" + (z.step === 3 ? z.qi + JSON.stringify(quizList(z).map(x => z.q[x.k])) + LLM.kind + !!z.ask : z.step === 4 ? [z.msg, z.err, z.run, z.pct, (S.plans.find(x => x.id === z.id) || { days: [] }).days.filter(d => d.slots.length).length].join("|") : ""); if (el.of === z && el.dataset.key === key && el.innerHTML) return; el.of = z; el.dataset.key = key;
   const head = `<ol class="steps">${(z.redo ? [] : ["AI 연결", "기본 정보", "취향", "일정"]).map((t, i) => `<li class="${i + 1 === z.step ? "on" : i + 1 < z.step ? "ok" : ""}"${i + 1 === z.step ? ' aria-current="step"' : ""}>${t}</li>`).join("")}</ol>`;
-  const out = S.plans.length ? `<button class="linkbtn" data-act="wiz-quit">그만두기</button>` : `<button class="linkbtn" data-act="plan-import">받은 계획 열기</button> <button class="linkbtn" data-act="plan-example">예시 보기</button>`;
+  const out = S.plans.length ? `<button class="linkbtn" data-act="plan-sample">예시 넣기</button> <button class="linkbtn" data-act="wiz-quit">그만두기</button>` : `<button class="linkbtn" data-act="plan-import">받은 계획 열기</button> <button class="linkbtn" data-act="plan-example">예시 보기</button>`;
   if (z.step === 3) return vQuiz(el, head);
   if (z.step === 1) { el.innerHTML = head + `<h2>어떤 AI와 함께 짤까요</h2><p class="muted">AI가 장소를 찾고 일정을 짜고 바꿔 줘요. 한 번만 연결하면 돼요.</p><div id="wzAi"></div><div class="wfoot"><button class="linkbtn" data-act="wiz-skip">AI 없이 시작하기</button> ${out}</div>`;
     const box = $("#wzAi"), paint = () => { box.innerHTML = llmHtml(); llmBind(box, paint, t => { if (S.wiz && S.wiz.step === 1) S.wiz.step = 2; toast(t); render(); }); }; paint(); return; }
@@ -1744,6 +1753,7 @@ document.addEventListener("click", e => {
   if (a === "saved-clear") { p.saved = []; return changed(p, "저장해 둔 곳을 모두 지웠어요"); }
   if (a === "job-stop") return jobStop(); if (a === "job-hide") { S.job = null; return render(); } if (JOBNO.includes(a) && jobRun(a === "plan-new" || /fill|loc-/.test(a) ? null : p)) return toast("일정을 다 짠 뒤에 할 수 있어요");
   if (a === "wiz-open") { if (S.job && !S.job.run) S.job = null; S.wiz = null; location.hash = "schedule"; S.tab = "schedule"; return render(); }
+  if (a === "plan-sample" || (a === "plan-example" && S.plans.length)) return sampleSheet(); if (a === "sample-add") return sampleAdd(+b.dataset.i);
   if (a === "plan-example") { S.wiz = null; S.plans = clone(SEED).map(q => normalize({ ...q, sample: true })); S.cur = S.plans[0].id; S.day = -1; S.edit = false; S.past = []; S.gone.clear(); resnap(); saveLocal(); location.hash = "schedule"; route(); return; }
   if (!p) return; const d = p.days[Math.max(0, S.day)];
   if (a === "leg-edit") return editLeg(p, b.dataset.slot, b.dataset.opt); if (a === "day-ways") return editDayWays(p, p.days[S.day]);
